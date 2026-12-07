@@ -1,0 +1,470 @@
+#!/usr/bin/env python3
+"""
+Sincronizador del Catálogo Digital Krash Depot.
+
+1. Descarga PRECIOS_ACTUALIZADOS_KRASH.csv desde Google Drive.
+2. Indexa imágenes en la carpeta de Google Drive (priorizando las carpetas más recientes).
+3. Descarga y optimiza a WebP las imágenes de Drive que coinciden con el catálogo
+   (para evitar bloqueos de autenticación de carpetas privadas de Drive en el navegador).
+4. Para artículos sin imagen en Drive, busca automáticamente en https://www.krash-depot.com/
+   a través de su sitemap.xml y extrae las imágenes públicas del producto.
+5. Genera data/catalog.json listo para la aplicación web.
+"""
+
+import argparse
+import csv
+import io
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import urllib.request
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from datetime import datetime, timezone
+from pathlib import Path
+from PIL import Image
+
+Image.MAX_IMAGE_PIXELS = None
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+DATA_DIR = REPO_ROOT / "data"
+PRODUCTS_IMG_DIR = REPO_ROOT / "assets" / "products"
+CACHE_DIR = REPO_ROOT / ".cache"
+
+CSV_FILE_ID = "1nxitwE3crrP7XPcf4qvWBzlCPawWOunb"
+DRIVE_IMAGES_FOLDER_ID = "1LeZ4u9NxIk5S_D5TlALZ3NUVqTuZZ4La"
+KRASH_SITEMAP_URL = "https://www.krash-depot.com/sitemap.xml"
+
+CATEGORY_MAP = {
+    "BLA": "Línea Blanca",
+    "HOG": "Hogar y Electrodomésticos",
+    "COC": "Cocina",
+    "VID": "Video y TV",
+    "SON": "Audio y Sonido",
+    "TEL": "Telefonía y Accesorios",
+    "COM": "Computación",
+    "GAM": "Gaming",
+    "MUE": "Muebles",
+    "LEN": "Lencería y Decoración",
+    "BOD": "Bodegón",
+    "FER": "Ferretería",
+    "CAR": "Automotriz",
+    "NAC": "Nacionales y Varios",
+    "EMA": "Empaques y Suministros",
+    "EMR": "Empaques y Suministros",
+    "EMP": "Empaques y Suministros",
+    "EMS": "Empaques y Suministros",
+    "CON": "Consumibles",
+    "ACT": "Activos y Otros",
+}
+
+
+def norm(text: str) -> str:
+    return re.sub(r"[^A-Z0-9]", "", (text or "").upper())
+
+
+def gdrive_ls(folder_id: str) -> list:
+    out = subprocess.check_output(
+        ["gdrive", "readonly", "ls", folder_id, "--json"],
+        text=True,
+    )
+    return json.loads(out)
+
+
+def gdrive_download(file_id: str, dest: Path) -> None:
+    subprocess.check_call(
+        ["gdrive", "readonly", "download", file_id, "--out", str(dest)],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+
+
+def walk_drive_images(folder_id: str, path: str = "") -> list:
+    items = gdrive_ls(folder_id)
+    files = []
+    subfolders = []
+    for it in items:
+        mime = it.get("mimeType", "")
+        if mime == "application/vnd.google-apps.folder":
+            subfolders.append((it["id"], f"{path}/{it['name']}" if path else it["name"]))
+        elif mime.startswith("image/"):
+            files.append({
+                "id": it["id"],
+                "name": it["name"],
+                "mimeType": mime,
+                "path": path,
+                "modifiedTime": it.get("modifiedTime", ""),
+            })
+    if subfolders:
+        with ThreadPoolExecutor(max_workers=8) as ex:
+            for sub_files in ex.map(lambda sf: walk_drive_images(sf[0], sf[1]), subfolders):
+                files.extend(sub_files)
+    return files
+
+
+def fetch_drive_image_index(use_cache: bool = False) -> list:
+    cache_file = CACHE_DIR / "drive_images.json"
+    if use_cache and cache_file.exists():
+        print(f"Usando índice de Drive en caché ({cache_file})...")
+        return json.loads(cache_file.read_text(encoding="utf-8"))
+
+    print("Indexando carpeta de imágenes en Google Drive...")
+    root_items = gdrive_ls(DRIVE_IMAGES_FOLDER_ID)
+    folders = [
+        x for x in root_items
+        if x.get("mimeType") == "application/vnd.google-apps.folder"
+        and "claude outputs" not in x.get("name", "").lower()
+    ]
+    # Ordenar de más reciente a más antigua para priorizar las fichas más nuevas
+    folders.sort(key=lambda x: x.get("modifiedTime", ""), reverse=True)
+
+    all_images = []
+    for folder in folders:
+        imgs = walk_drive_images(folder["id"], folder["name"])
+        print(f"  - {folder['name']}: {len(imgs)} imágenes")
+        all_images.extend(imgs)
+
+    # También revisar si hay imágenes sueltas en la raíz
+    for it in root_items:
+        if it.get("mimeType", "").startswith("image/"):
+            all_images.append({
+                "id": it["id"],
+                "name": it["name"],
+                "mimeType": it["mimeType"],
+                "path": "",
+                "modifiedTime": it.get("modifiedTime", ""),
+            })
+
+    CACHE_DIR.mkdir(parents=True, exist_ok=True)
+    cache_file.write_text(json.dumps(all_images, indent=2, ensure_ascii=False), encoding="utf-8")
+    print(f"Total de imágenes indexadas en Drive: {len(all_images)}")
+    return all_images
+
+
+def build_drive_lookup(drive_images: list) -> dict:
+    lookup = {}
+    for img in drive_images:
+        stem = os.path.splitext(img["name"])[0].strip()
+        n = norm(stem)
+        if n and n not in lookup:
+            lookup[n] = img
+        # Manejar nombres compuestos como "PA 10DCS514_515.jpg"
+        if "_" in stem:
+            parts = stem.split("_")
+            if len(parts) == 2 and 1 <= len(parts[1]) <= 4 and len(parts[0]) > len(parts[1]):
+                n2 = norm(parts[0][:-len(parts[1])] + parts[1])
+                if n2 and n2 not in lookup:
+                    lookup[n2] = img
+            for part in parts:
+                np = norm(part)
+                if len(np) >= 5 and np not in lookup:
+                    lookup[np] = img
+    return lookup
+
+
+def fetch_krash_sitemap(use_cache: bool = False) -> list:
+    cache_file = CACHE_DIR / "krash_sitemap_urls.json"
+    if use_cache and cache_file.exists():
+        return json.loads(cache_file.read_text(encoding="utf-8"))
+
+    print("Consultando sitemap de https://www.krash-depot.com/ ...")
+    req = urllib.request.Request(
+        KRASH_SITEMAP_URL,
+        headers={"User-Agent": "Mozilla/5.0 (compatible; KrashCatalogSync/1.0)"},
+    )
+    xml = urllib.request.urlopen(req, timeout=25).read().decode("utf-8", errors="replace")
+    urls = re.findall(r"<loc>(https://www\.krash-depot\.com/products/[^<]+)</loc>", xml)
+    CACHE_DIR.mkdir(parents=True, exist_ok=True)
+    cache_file.write_text(json.dumps(urls, indent=2), encoding="utf-8")
+    print(f"URLs de productos en krash-depot.com: {len(urls)}")
+    return urls
+
+
+def scrape_krash_product_images(url: str) -> list:
+    try:
+        req = urllib.request.Request(
+            url,
+            headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"},
+        )
+        html = urllib.request.urlopen(req, timeout=15).read().decode("utf-8", errors="replace")
+        # Extraer og:image en orden, eliminando duplicados
+        imgs = []
+        seen = set()
+        for m in re.finditer(r'<meta[^>]+property=["\']og:image["\'][^>]+content=["\']([^"\']+)["\']', html, re.I):
+            u = m.group(1).strip()
+            if u and u not in seen and "logo" not in u.lower():
+                seen.add(u)
+                imgs.append(u)
+        if not imgs:
+            for m in re.finditer(r'<meta[^>]+content=["\']([^"\']+)["\'][^>]+property=["\']og:image["\']', html, re.I):
+                u = m.group(1).strip()
+                if u and u not in seen and "logo" not in u.lower():
+                    seen.add(u)
+                    imgs.append(u)
+        return imgs
+    except Exception:
+        return []
+
+
+def download_and_optimize_drive_image(img_meta: dict) -> tuple[str, str | None]:
+    file_id = img_meta["id"]
+    out_path = PRODUCTS_IMG_DIR / f"{file_id}.webp"
+    rel_path = f"assets/products/{file_id}.webp"
+    if out_path.exists() and out_path.stat().st_size > 500:
+        return file_id, rel_path
+
+    tmp_path = None
+    try:
+        with tempfile.NamedTemporaryFile(suffix=".img", delete=False) as tmp:
+            tmp_path = Path(tmp.name)
+        gdrive_download(file_id, tmp_path)
+        with Image.open(tmp_path) as im:
+            if im.mode in ("RGBA", "LA", "P"):
+                bg = Image.new("RGB", im.size, (255, 255, 255))
+                if im.mode == "P":
+                    im = im.convert("RGBA")
+                bg.paste(im, mask=im.split()[-1] if im.mode in ("RGBA", "LA") else None)
+                im = bg
+            elif im.mode != "RGB":
+                im = im.convert("RGB")
+            im.thumbnail((640, 640), Image.Resampling.LANCZOS)
+            im.save(out_path, format="WEBP", quality=82, method=4)
+        return file_id, rel_path
+    except Exception as exc:
+        print(f"  [WARN] Error descargando {img_meta.get('name')} ({file_id}): {exc}", file=sys.stderr)
+        return file_id, None
+    finally:
+        if tmp_path and tmp_path.exists():
+            try:
+                tmp_path.unlink()
+            except OSError:
+                pass
+
+
+def load_csv_products(use_cache: bool = False) -> list:
+    csv_path = CACHE_DIR / "PRECIOS_ACTUALIZADOS_KRASH.csv"
+    CACHE_DIR.mkdir(parents=True, exist_ok=True)
+    if not (use_cache and csv_path.exists()):
+        print("Descargando PRECIOS_ACTUALIZADOS_KRASH.csv desde Google Drive...")
+        gdrive_download(CSV_FILE_ID, csv_path)
+
+    raw = csv_path.read_bytes()
+    try:
+        text = raw.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        text = raw.decode("cp1252", errors="replace")
+
+    reader = csv.DictReader(io.StringIO(text), delimiter=";")
+    return list(reader)
+
+
+def parse_float(val: str) -> float:
+    try:
+        return round(float((val or "0").strip().replace(",", ".")), 2)
+    except ValueError:
+        return 0.0
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Sincroniza el catálogo digital Krash Depot")
+    parser.add_argument("--use-cache", action="store_true", help="Reutiliza índices en caché si existen")
+    parser.add_argument("--workers", type=int, default=12, help="Hilos paralelos para descargas")
+    args = parser.parse_args()
+
+    DATA_DIR.mkdir(parents=True, exist_ok=True)
+    PRODUCTS_IMG_DIR.mkdir(parents=True, exist_ok=True)
+    CACHE_DIR.mkdir(parents=True, exist_ok=True)
+
+    rows = load_csv_products(use_cache=args.use_cache)
+    print(f"Artículos cargados del CSV: {len(rows)}")
+
+    drive_images = fetch_drive_image_index(use_cache=args.use_cache)
+    drive_lookup = build_drive_lookup(drive_images)
+
+    sitemap_urls = fetch_krash_sitemap(use_cache=args.use_cache)
+    site_slugs = []
+    site_by_last = {}
+    for u in sitemap_urls:
+        slug = u.rsplit("/", 1)[-1]
+        nslug = norm(slug)
+        last_seg = norm(slug.rsplit("-", 1)[-1])
+        site_slugs.append((u, slug, nslug))
+        if len(last_seg) >= 4 and last_seg not in site_by_last:
+            site_by_last[last_seg] = u
+
+    # Paso 1: Emparejar cada artículo con Drive o con krash-depot.com
+    matched_drive_files = {}  # file_id -> img_meta
+    matched_web_urls = set()
+    preliminary = []
+
+    for r in rows:
+        codigo = (r.get("CODIGO") or "").strip()
+        desc = re.sub(r"\s+", " ", (r.get("DESCRIPCION") or "").strip())
+        modelo = (r.get("MODELO") or "").strip()
+        precio = parse_float(r.get("PRECIO", "0"))
+        stock = parse_float(r.get("STOCK", "0"))
+        if not codigo and not desc:
+            continue
+
+        cat_code = codigo[:3].upper()
+        category = CATEGORY_MAP.get(cat_code, "Otros")
+        nmod = norm(modelo)
+
+        drive_hit = None
+        if nmod:
+            drive_hit = drive_lookup.get(nmod)
+            if not drive_hit and len(nmod) > 6:
+                drive_hit = drive_lookup.get(nmod[3:])
+
+        web_url = None
+        if drive_hit:
+            matched_drive_files[drive_hit["id"]] = drive_hit
+        elif nmod:
+            web_url = site_by_last.get(nmod)
+            if not web_url and len(nmod) >= 5:
+                for u, slug, nslug in site_slugs:
+                    if nslug.endswith(nmod) or (len(nmod) >= 6 and nmod in nslug):
+                        web_url = u
+                        break
+            if web_url:
+                matched_web_urls.add(web_url)
+
+        preliminary.append({
+            "codigo": codigo,
+            "desc": desc,
+            "modelo": modelo,
+            "precio": precio,
+            "stock": stock,
+            "category": category,
+            "drive_hit": drive_hit,
+            "web_url": web_url,
+        })
+
+    print(f"Coincidencias en Drive (archivos únicos): {len(matched_drive_files)}")
+    print(f"Coincidencias de respaldo en krash-depot.com (URLs únicas): {len(matched_web_urls)}")
+
+    # Paso 2: Descargar y optimizar a WebP las imágenes de Drive
+    print(f"Descargando y optimizando {len(matched_drive_files)} imágenes de Google Drive...")
+    drive_local_paths = {}
+    done = 0
+    with ThreadPoolExecutor(max_workers=args.workers) as ex:
+        futures = [ex.submit(download_and_optimize_drive_image, meta) for meta in matched_drive_files.values()]
+        for fut in as_completed(futures):
+            fid, rel = fut.result()
+            if rel:
+                drive_local_paths[fid] = rel
+            done += 1
+            if done % 100 == 0 or done == len(matched_drive_files):
+                print(f"  Drive imágenes procesadas: {done}/{len(matched_drive_files)}")
+
+    # Paso 3: Extraer imágenes públicas de krash-depot.com (con caché local)
+    web_cache_file = CACHE_DIR / "krash_web_images.json"
+    web_img_cache = {}
+    if web_cache_file.exists():
+        web_img_cache = json.loads(web_cache_file.read_text(encoding="utf-8"))
+
+    urls_to_fetch = [u for u in sorted(matched_web_urls) if u not in web_img_cache]
+    if urls_to_fetch:
+        print(f"Consultando {len(urls_to_fetch)} páginas de productos en krash-depot.com...")
+        done = 0
+        with ThreadPoolExecutor(max_workers=16) as ex:
+            future_map = {ex.submit(scrape_krash_product_images, u): u for u in urls_to_fetch}
+            for fut in as_completed(future_map):
+                u = future_map[fut]
+                web_img_cache[u] = fut.result()
+                done += 1
+                if done % 100 == 0 or done == len(urls_to_fetch):
+                    print(f"  krash-depot.com consultadas: {done}/{len(urls_to_fetch)}")
+        web_cache_file.write_text(json.dumps(web_img_cache, indent=2), encoding="utf-8")
+    else:
+        print("Imágenes de krash-depot.com ya están en caché.")
+
+    # Paso 4: Construir data/catalog.json compacto
+    products = []
+    stats = {
+        "total": 0,
+        "inStock": 0,
+        "withDriveImage": 0,
+        "withWebImage": 0,
+        "withImage": 0,
+        "inStockWithImage": 0,
+    }
+    cat_counts = {}
+
+    for item in preliminary:
+        img = ""
+        gallery = []
+        src = "none"
+        web_link = ""
+
+        if item["drive_hit"]:
+            local_rel = drive_local_paths.get(item["drive_hit"]["id"])
+            if local_rel:
+                img = local_rel
+                src = "drive"
+        elif item["web_url"]:
+            web_imgs = web_img_cache.get(item["web_url"], [])
+            if web_imgs:
+                img = web_imgs[0]
+                gallery = web_imgs[1:5]
+                src = "web"
+                web_link = item["web_url"]
+
+        stats["total"] += 1
+        if item["stock"] > 0:
+            stats["inStock"] += 1
+        if src == "drive":
+            stats["withDriveImage"] += 1
+            stats["withImage"] += 1
+        elif src == "web":
+            stats["withWebImage"] += 1
+            stats["withImage"] += 1
+        if item["stock"] > 0 and src != "none":
+            stats["inStockWithImage"] += 1
+
+        cat_counts[item["category"]] = cat_counts.get(item["category"], 0) + 1
+
+        entry = {
+            "c": item["codigo"],
+            "d": item["desc"],
+            "m": item["modelo"],
+            "p": item["precio"],
+            "s": item["stock"],
+            "cat": item["category"],
+        }
+        if img:
+            entry["img"] = img
+            entry["src"] = src
+        if gallery:
+            entry["gal"] = gallery
+        if web_link:
+            entry["url"] = web_link
+        products.append(entry)
+
+    # Ordenar por defecto: con stock y foto primero, luego por descripción
+    products.sort(key=lambda x: (0 if x["s"] > 0 else 1, 0 if x.get("img") else 1, x["d"]))
+
+    catalog = {
+        "meta": {
+            "generatedAt": datetime.now(timezone.utc).isoformat(),
+            "csvSource": f"https://drive.google.com/file/d/{CSV_FILE_ID}/view",
+            "driveFolderSource": f"https://drive.google.com/drive/folders/{DRIVE_IMAGES_FOLDER_ID}",
+            "webFallback": "https://www.krash-depot.com/",
+            "stats": stats,
+            "categories": sorted(cat_counts.keys()),
+        },
+        "products": products,
+    }
+
+    out_json = DATA_DIR / "catalog.json"
+    out_json.write_text(json.dumps(catalog, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    size_mb = out_json.stat().st_size / (1024 * 1024)
+    print("\n=== RESUMEN FINAL ===")
+    print(json.dumps(stats, indent=2))
+    print(f"Archivo generado: {out_json} ({size_mb:.2f} MB)")
+
+
+if __name__ == "__main__":
+    main()
