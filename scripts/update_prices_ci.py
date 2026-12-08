@@ -83,6 +83,29 @@ def fetch_krash_sitemap_index() -> tuple[dict, list]:
         return {}, []
 
 
+NON_FRONT_IMAGE_RE = re.compile(
+    r"(?:^|[^a-z0-9])(back|rear|side|lateral|trasera|trasero|atras|profile|perfil|espalda|ports|puertos|dimensions|dimensiones)(?:$|[^a-z0-9])",
+    re.I,
+)
+FRONT_IMAGE_RE = re.compile(
+    r"(?:^|[^a-z0-9])(front|frente|frontal|principal|main|hero)(?:$|[^a-z0-9])",
+    re.I,
+)
+
+
+def is_non_front_image(text: str) -> bool:
+    return bool(NON_FRONT_IMAGE_RE.search(text or ""))
+
+
+def front_image_priority(text: str) -> int:
+    s = text or ""
+    if is_non_front_image(s):
+        return 2
+    if FRONT_IMAGE_RE.search(s):
+        return 0
+    return 1
+
+
 def scrape_og_images(url: str) -> list[str]:
     try:
         req = urllib.request.Request(
@@ -94,9 +117,10 @@ def scrape_og_images(url: str) -> list[str]:
         seen = set()
         for m in re.finditer(r'<meta[^>]+property=["\']og:image["\'][^>]+content=["\']([^"\']+)["\']', html, re.I):
             u = m.group(1).strip()
-            if u and u not in seen and "logo" not in u.lower():
+            if u and u not in seen and "logo" not in u.lower() and not is_non_front_image(u):
                 seen.add(u)
                 imgs.append(u)
+        imgs.sort(key=front_image_priority)
         return imgs
     except Exception:
         return []

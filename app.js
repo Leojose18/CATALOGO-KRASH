@@ -158,7 +158,6 @@
     modalSubcategory: document.getElementById("modal-subcategory"),
     modalSource: document.getElementById("modal-source"),
     modalAddQuote: document.getElementById("modal-add-quote"),
-    modalWebLink: document.getElementById("modal-web-link"),
     // Drawer cotización
     quoteOpenBtn: document.getElementById("quote-open-btn"),
     quoteCount: document.getElementById("quote-count"),
@@ -413,12 +412,7 @@
   }
 
   function getPromoBadgeText(p) {
-    if (!hasPromo(p)) return "";
-    if (p.p > p.promo) {
-      const pct = Math.round(((p.p - p.promo) / p.p) * 100);
-      if (pct >= 1) return `PROMO -${pct}%`;
-    }
-    return "PROMO";
+    return hasPromo(p) ? "PROMO" : "";
   }
 
   function formatStockShort(stock) {
@@ -1156,15 +1150,6 @@
       els.modalSubcategory.textContent = p.sub || "—";
     }
     els.modalSource.textContent = srcLabel;
-
-    if (p.url) {
-      els.modalWebLink.href = p.url;
-      els.modalWebLink.textContent =
-        p._src === "web" ? "Ver en krash-depot.com ↗" : "Ver referencia en Internet ↗";
-      els.modalWebLink.classList.remove("hidden");
-    } else {
-      els.modalWebLink.classList.add("hidden");
-    }
 
     updateModalQuoteButton();
     els.modal.classList.remove("hidden");

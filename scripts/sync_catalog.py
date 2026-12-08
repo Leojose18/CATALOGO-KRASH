@@ -127,9 +127,39 @@ def fetch_drive_image_index(use_cache: bool = False) -> list:
     return all_images
 
 
+NON_FRONT_IMAGE_RE = re.compile(
+    r"(?:^|[^a-z0-9])(back|rear|side|lateral|trasera|trasero|atras|profile|perfil|espalda|ports|puertos|dimensions|dimensiones)(?:$|[^a-z0-9])",
+    re.I,
+)
+FRONT_IMAGE_RE = re.compile(
+    r"(?:^|[^a-z0-9])(front|frente|frontal|principal|main|hero)(?:$|[^a-z0-9])",
+    re.I,
+)
+
+
+def is_non_front_image(text: str) -> bool:
+    return bool(NON_FRONT_IMAGE_RE.search(text or ""))
+
+
+def front_image_priority(text: str) -> int:
+    s = text or ""
+    if is_non_front_image(s):
+        return 2
+    if FRONT_IMAGE_RE.search(s):
+        return 0
+    return 1
+
+
 def build_drive_lookup(drive_images: list) -> dict:
+    # Priorizar siempre imágenes de frente y evitar vistas laterales o traseras
+    ordered_images = sorted(
+        drive_images,
+        key=lambda img: front_image_priority(img.get("name", "")),
+    )
     lookup = {}
-    for img in drive_images:
+    for img in ordered_images:
+        if is_non_front_image(img.get("name", "")):
+            continue
         stem = os.path.splitext(img["name"])[0].strip()
         n = norm(stem)
         if n and n not in lookup:
@@ -180,20 +210,21 @@ def scrape_krash_product_images(url: str) -> list:
             headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"},
         )
         html = urllib.request.urlopen(req, timeout=15).read().decode("utf-8", errors="replace")
-        # Extraer og:image en orden, eliminando duplicados
+        # Extraer og:image en orden, eliminando duplicados y vistas laterales/traseras
         imgs = []
         seen = set()
         for m in re.finditer(r'<meta[^>]+property=["\']og:image["\'][^>]+content=["\']([^"\']+)["\']', html, re.I):
             u = m.group(1).strip()
-            if u and u not in seen and "logo" not in u.lower():
+            if u and u not in seen and "logo" not in u.lower() and not is_non_front_image(u):
                 seen.add(u)
                 imgs.append(u)
         if not imgs:
             for m in re.finditer(r'<meta[^>]+content=["\']([^"\']+)["\'][^>]+property=["\']og:image["\']', html, re.I):
                 u = m.group(1).strip()
-                if u and u not in seen and "logo" not in u.lower():
+                if u and u not in seen and "logo" not in u.lower() and not is_non_front_image(u):
                     seen.add(u)
                     imgs.append(u)
+        imgs.sort(key=front_image_priority)
         return imgs
     except Exception:
         return []
