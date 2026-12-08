@@ -738,10 +738,11 @@
           });
         } else {
           scoredList.sort((a, b) => {
-            const imgDiff = (b.p.img ? 1 : 0) - (a.p.img ? 1 : 0);
-            if (imgDiff !== 0) return imgDiff;
-            const stockDiff = (b.p.s > 0 ? 1 : 0) - (a.p.s > 0 ? 1 : 0);
-            if (stockDiff !== 0) return stockDiff;
+            const catA = CATEGORY_ORDER.indexOf(a.p.cat);
+            const catB = CATEGORY_ORDER.indexOf(b.p.cat);
+            const idxA = catA === -1 ? 999 : catA;
+            const idxB = catB === -1 ? 999 : catB;
+            if (idxA !== idxB) return idxA - idxB;
             return a.p.d.localeCompare(b.p.d, "es");
           });
         }
