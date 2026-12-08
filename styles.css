@@ -646,6 +646,19 @@ select {
   color: var(--brand-red-dark);
 }
 
+.sidebar-cat-chevron {
+  width: 15px;
+  height: 15px;
+  color: var(--ink-muted);
+  flex-shrink: 0;
+  transition: transform var(--transition), color var(--transition);
+}
+
+.sidebar-cat-item.expanded .sidebar-cat-chevron {
+  transform: rotate(90deg);
+  color: var(--brand-red);
+}
+
 /* Sublíneas desplegables dentro de la barra lateral */
 .sidebar-sub-list {
   display: flex;

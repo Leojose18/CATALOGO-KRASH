@@ -101,6 +101,7 @@
     query: "",
     category: "Todas",
     subcategory: "Todas",
+    expandedCategory: null,
     inStockOnly: true,
     withImageOnly: false,
     imageSource: "all",
@@ -587,41 +588,49 @@
         const active = state.category === cat ? " active" : "";
         const label = cat === "Todas" ? "Todos los productos" : cat;
         const icon = CATEGORY_ICONS[cat] || CATEGORY_ICONS.default;
+        const subs = cat !== "Todas" && subCountsByCat.has(cat)
+          ? Array.from(subCountsByCat.get(cat).entries()).sort((a, b) => b[1] - a[1])
+          : [];
+        const hasSubs = subs.length > 1;
+        const isExpanded = hasSubs && state.expandedCategory === cat;
+        const expandedCls = isExpanded ? " expanded" : "";
 
         let subHtml = "";
-        if (cat !== "Todas" && state.category === cat && subCountsByCat.has(cat)) {
-          const subs = Array.from(subCountsByCat.get(cat).entries()).sort((a, b) => b[1] - a[1]);
-          if (subs.length > 1) {
-            const subItems = [["Todas", count], ...subs];
-            subHtml = `<div class="sidebar-sub-list">${subItems
-              .map(([subName, subCnt]) => {
-                const subAct = state.subcategory === subName ? " active" : "";
-                const subLabel = subName === "Todas" ? "Todas las sublíneas" : subName;
-                return `
-                  <button type="button" class="sidebar-sub-item${subAct}" data-subcategory="${escapeHtml(subName)}">
-                    <span>${escapeHtml(subLabel)}</span>
-                    <span class="sidebar-sub-count">${subCnt.toLocaleString("es-VE")}</span>
-                  </button>
-                `;
-              })
-              .join("")}</div>`;
-          }
+        if (isExpanded) {
+          const subItems = [["Todas", count], ...subs];
+          subHtml = `<div class="sidebar-sub-list">${subItems
+            .map(([subName, subCnt]) => {
+              const subAct = state.subcategory === subName ? " active" : "";
+              const subLabel = subName === "Todas" ? "Todas las sublíneas" : subName;
+              return `
+                <button type="button" class="sidebar-sub-item${subAct}" data-subcategory="${escapeHtml(subName)}">
+                  <span>${escapeHtml(subLabel)}</span>
+                  <span class="sidebar-sub-count">${subCnt.toLocaleString("es-VE")}</span>
+                </button>
+              `;
+            })
+            .join("")}</div>`;
         }
 
+        const chevronHtml = hasSubs
+          ? `<svg class="sidebar-cat-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg>`
+          : "";
+
         return `
-          <button type="button" class="sidebar-cat-item${active}" data-category="${escapeHtml(cat)}">
+          <button type="button" class="sidebar-cat-item${active}${expandedCls}" data-category="${escapeHtml(cat)}" aria-expanded="${isExpanded ? "true" : "false"}">
             <span class="sidebar-cat-icon" aria-hidden="true">${icon}</span>
             <span class="sidebar-cat-label">${escapeHtml(label)}</span>
             <span class="sidebar-cat-count">${count.toLocaleString("es-VE")}</span>
+            ${chevronHtml}
           </button>
           ${subHtml}
         `;
       })
       .join("");
 
-    // Barra horizontal de sublíneas sobre la grilla (escritorio y móvil)
+    // Barra horizontal de sublíneas sobre la grilla (visible mientras la categoría esté desplegada)
     if (els.subcategoriesBar) {
-      if (state.category !== "Todas" && subCountsByCat.has(state.category)) {
+      if (state.category !== "Todas" && state.expandedCategory === state.category && subCountsByCat.has(state.category)) {
         const subs = Array.from(subCountsByCat.get(state.category).entries()).sort((a, b) => b[1] - a[1]);
         if (subs.length > 1) {
           const totalInCat = counts.get(state.category) || 0;
@@ -1360,11 +1369,23 @@
       }
       const btn = e.target.closest(".sidebar-cat-item");
       if (!btn) return;
-      state.category = btn.getAttribute("data-category") || "Todas";
-      state.subcategory = "Todas";
+      const clickedCat = btn.getAttribute("data-category") || "Todas";
+      if (clickedCat === "Todas") {
+        state.category = "Todas";
+        state.subcategory = "Todas";
+        state.expandedCategory = null;
+        closeMobileSidebar();
+      } else if (state.category === clickedCat && state.expandedCategory === clickedCat) {
+        // Segundo clic sobre la misma categoría: ocultar las subcategorías
+        state.expandedCategory = null;
+      } else {
+        // Primer clic (o categoría distinta): mostrar todo lo de la categoría y desplegar subcategorías
+        state.category = clickedCat;
+        state.subcategory = "Todas";
+        state.expandedCategory = clickedCat;
+      }
       renderCategories();
       applyFilters(true);
-      if (state.category === "Todas") closeMobileSidebar();
       window.scrollTo({ top: 0, behavior: "smooth" });
     });
 
@@ -1381,8 +1402,18 @@
     els.mobileCatStrip?.addEventListener("click", (e) => {
       const btn = e.target.closest(".mobile-cat-pill");
       if (!btn) return;
-      state.category = btn.getAttribute("data-category") || "Todas";
-      state.subcategory = "Todas";
+      const clickedCat = btn.getAttribute("data-category") || "Todas";
+      if (clickedCat === "Todas") {
+        state.category = "Todas";
+        state.subcategory = "Todas";
+        state.expandedCategory = null;
+      } else if (state.category === clickedCat && state.expandedCategory === clickedCat) {
+        state.expandedCategory = null;
+      } else {
+        state.category = clickedCat;
+        state.subcategory = "Todas";
+        state.expandedCategory = clickedCat;
+      }
       renderCategories();
       applyFilters(true);
       window.scrollTo({ top: 0, behavior: "smooth" });
