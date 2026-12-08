@@ -1,0 +1,272 @@
+#!/usr/bin/env python3
+"""
+Clasificador semántico oficial de categorías para el Catálogo Digital Krash Depot.
+
+Clasifica cada artículo según su DESCRIPCIÓN y tipo de producto (no solo por prefijo ERP),
+siguiendo las categorías oficiales de krash-depot.com:
+  1. Línea blanca
+  2. Video
+  3. Audio
+  4. Tecnología
+  5. Telefonía
+  6. Hogar y Decoración
+  7. Bodegón
+  8. Cocinas
+  9. Ferretería
+  10. Línea Hogar
+  11. Papelería y Oficina
+  12. Viaje y Recreación
+"""
+
+import re
+import unicodedata
+
+
+def _norm_text(text: str) -> str:
+    s = (text or "").upper()
+    s = unicodedata.normalize("NFD", s)
+    s = "".join(ch for ch in s if unicodedata.category(ch) != "Mn")
+    return re.sub(r"\s+", " ", s).strip()
+
+
+# Reglas semánticas ordenadas por prioridad (descripción + tipo de producto)
+RULES = [
+    # 1. Bodegón (solo si es explícitamente licor/alimento — los artículos BOD se clasifican directo abajo)
+    ("Bodegón", re.compile(
+        r"\b(RON |WHISKY|WHISKEY|VODKA|GINEBRA|TEQUILA|CERVEZA|CHAMPAGNE|"
+        r"ESPUMANTE|SANGRIA|BRANDY|COGNAC|PROSECCO|AGUARDIENTE|REFRESCO|GASEOSA|"
+        r"AGUA MINERAL|GATORADE|RED BULL|GALLETAS DE SODA|DORITOS|PRINGLES|"
+        r"YUKERY|CORONITA|BUCHANAN|OLD PARR|JOHNNIE WALKER|CHIVAS|GORDONS|SMIRNOFF|ABSOLUT|BELVITA)\b"
+    )),
+
+    # 2. Video (TVs, soportes de TV, proyectores, TV Box, decodificadores)
+    ("Video", re.compile(
+        r"\b(TELEVISOR|SMART TV|GOOGLE TV|ANDROID TV|QLED|OLED|UHD|LED \d{2}|"
+        r"BASE P/TV|BASE PARA TV|BASES PARA TV|SOPORTE P/TV|SOPORTE PARA TV|SOPORTE TV|"
+        r"PROYECTOR|TV BOX|CHROMECAST|FIRE TV|ROKU|DECODIFICADOR|ANTENA TV|ANTENA HD|"
+        r"CONTROL REMOTO UNIVERSAL|CONTROL REMOTO P/TV|CABLE HDMI)\b"
+    )),
+
+    # 3. Audio (bocinas, cornetas, barras de sonido, audífonos, micrófonos, radios, amplificadores)
+    ("Audio", re.compile(
+        r"\b(BOCINA|BOCINAS|CORNETA|PARLANTE|ALTAVOZ|SOUNDBAR|BARRA DE SONIDO|"
+        r"SUBWOOFER|AMPLIFICADOR|AUDIFONO|AUDIFONOS|AURICULAR|AIRPODS|EARBUDS|HEADSET|"
+        r"MICROFONO|RADIO PORTATIL|RADIORRELOJ|EQUIPO DE SONIDO|EQUIPO P/ AUTO|"
+        r"REPRODUCTOR MP3|REPRODUCTOR DE AUTO|TWEETER|MEGAFONO|KARAOKE)\b"
+    )),
+
+    # 4. Telefonía (celulares, cargadores de teléfono, cables USB-C/Lightning, power banks, forros, soportes cel)
+    ("Telefonía", re.compile(
+        r"\b(IPHONE|SMARTPHONE|CELULAR|TELEFONO CELULAR|REDMI|POCO|GALAXY [ASMZ]\d|"
+        r"HONOR [X\d]|INFINIX|TECNO SPARK|TECNO CAMON|TECNO POVA|MOTOROLA|XIAOMI|"
+        r"CARGADOR RAPIDO|CARGADOR GAN|CARGADOR TIPO C|CARGADOR USB|CARGADOR PARA AUTO|"
+        r"CARGADOR SAMSUNG|CARGADOR APPLE|CARGADOR MAGSAFE|CARGADOR INALAMBRICO|"
+        r"CABLE TIPO C|CABLE USB-C|CABLE LIGHTNING|CABLE MICRO USB|CABLE V8|CABLE DE DATOS|"
+        r"POWER BANK|POWERBANK|BATERIA PORTATIL|BATERIA PARA YEZZ|BATERIA PARA CELULAR|"
+        r"FORRO|ESTUCHE P/CEL|VIDRIO TEMPLADO|PROTECTOR DE PANTALLA|"
+        r"SOPORTE DE TELEFONO|SOPORTE MAGNETICO PARA CARRO|BASE DE CARRO|BASE DE MOTOCICLETA|"
+        r"ESTABILIZADOR|GIMBAL|TRIPODE|SELFIE|ARO DE LUZ|SMARTWATCH|RELOJ INTELIGENTE|"
+        r"APPLE WATCH|AIRTAG)\b"
+    )),
+
+    # 5. Tecnología (laptops, PCs, tablets, monitores, impresoras, routers, cámaras de seguridad, almacenamiento, gaming)
+    ("Tecnología", re.compile(
+        r"\b(LAPTOP|NOTEBOOK|COMPUTADOR|ALL IN ONE|DESKTOP|MINI PC|TABLET|IPAD|"
+        r"MONITOR|IMPRESORA|MULTIFUNCIONAL|ESCANER|TINTA EPSON|TINTA CANON|CARTUCHO|"
+        r"ROUTER|MODEM|REPETIDOR WI-?FI|EXTENSOR WI-?FI|SWITCH RED|ACCESS POINT|"
+        r"ADAPTADOR USB|ADAPTADOR WI-?FI|TARJETA DE RED|HUB USB|DOCKING|"
+        r"CAMARA DE SEG|CAMARA WI-?FI|CAMARA IP|TAPO|EZVIZ|CCTV|DVR|NVR|WEBCAM|"
+        r"TECLADO|MOUSE|RATON|ALFOMBRILLA MOUSE|MOUSEPAD|"
+        r"MEMORIA MICRO SD|MICRO SD|PENDRIVE|FLASH DRIVE|DISCO DURO|SSD|RAM DDR|"
+        r"UPS|REGULADOR DE VOLTAJE P/PC|"
+        r"PLAYSTATION|PS5|PS4|XBOX|NINTENDO|CONSOLA DE VIDEOJUEGO|CONTROL GAMER|SILLA GAMER|GAMING)\b"
+    )),
+
+    # 6. Línea blanca (electrodomésticos mayores: A/A, neveras, congeladores, lavadoras, secadoras, enfriadores)
+    ("Línea blanca", re.compile(
+        r"\b(A/A|AIRE ACONDICIONADO|SPLIT|FAN COIL|PISO TECHO|CASSETTE \d|"
+        r"NEVERA|REFRIGERADOR|CONGELADOR|FREEZER|ENFRIADOR|DISPENSADOR DE AGUA|"
+        r"BEBEDERO|VINOTECA|CAVA DE VINO|FABRICADOR DE HIELO|HIELERA ELECTRICA|"
+        r"LAVADORA|SECADORA DE ROPA|LAVASECADORA|CENTRO DE LAVADO|LAVAVAJILLAS)\b"
+    )),
+
+    # 7. Cocinas (cocinas, topes, hornos empotrables, campanas, fregaderos, grifería cocina, ollas, sartenes, vajillas, utensilios)
+    ("Cocinas", re.compile(
+        r"\b(COCINA A GAS|COCINA ELECTRICA|COCINA DE INDUCCION|TOPE A GAS|TOPE DE COCINA|"
+        r"TOPE ELECTRICO|TOPE VITROCERAMICA|HORNO EMPOTRABLE|HORNO DE EMPOTRAR|HORNO A GAS|"
+        r"CAMPANA EXTRACTORA|CAMPANA DE COCINA|CAMPANA CHIMENEA|CAMPANA TIPO|"
+        r"FREGADERO|LAVA COPAS|ESCURRIDOR DE PLATO|GRIFERIA|GRIFO|"
+        r"OLLA|OLLAS|SARTEN|SARTENES|CALDERO|BATERIA DE COCINA|JGO D/OLLAS|JUEGO DE OLLAS|"
+        r"BUDARE|PLANCHA ASADORA|WOK|PAELLERA|MOLDE P/HORNEAR|BANDEJA DE HORNO|"
+        r"CUCHILLO|CUCHILLOS|AFILADOR|ABRELATAS|ABLANDADOR|PELADOR|RALLADOR|COLADOR|"
+        r"ESPATULA|CUCHARON|PINZA DE COCINA|TABLA DE PICAR|RODILLO|EXPRIMIDOR MANUAL|"
+        r"VAJILLA|PLATO|PLATOS|BOWL|TAZA|TAZAS|VASO|VASOS|COPA|COPAS|JARRA|TERMO|"
+        r"BOTELLA DE AGUA|LONCHERA|PORTACOMIDA|ENVASE|CONTENEDOR DE ALIMENTOS|"
+        r"CUBIERTO|CUBIERTOS|TENEDOR|CUCHARA|AZUCARERA|SALERO|ACEITERA|ESPECIERO|"
+        r"SERVILLETERO|PANERA|FRUTERO|MANTEQUILLERA|ENSALADERA|MANTEL INDIVIDUAL|"
+        r"PAPEL PARA COCINA|ALMOHADILLA DE SILICON PARA AIR)\b"
+    )),
+
+    # 8. Ferretería (herramientas, hidrojets, bombas, estaciones de energía, lubricantes/aditivos, protectores voltaje, electricidad, cajas fuertes)
+    ("Ferretería", re.compile(
+        r"\b(TALADRO|ROTOMARTILLO|ESMERIL|AMOLADORA|SIERRA|CALADORA|LIJADORA|CEPILLO ELECTRICO|"
+        r"DESTORNILLADOR|ATORNILLADOR|LLAVE DE IMPACTO|LLAVE INGLESA|JUEGO DE DADOS|RACHET|"
+        r"ALICATE|PINZA DE PRESION|MARTILLO|SERRUCHO|CINCEL|NIVEL|CINTA METRICA|FLEXOMETRO|"
+        r"BROCA|BROCAS|DISCO DE CORTE|DISCO ABRASIVO|ELECTRODO|SOLDADOR|CAUTIN|PISTOLA DE CALOR|"
+        r"PISTOLA DE SILICON|PISTOLA DE PINTAR|COMPRESOR DE AIRE|HIDROJET|HIDROLAVADORA|"
+        r"BOMBA DE AGUA|BOMBA PERIFERICA|BOMBA DE FILTRO|BOMPA DE FILTRO|MOTOBOMBA|"
+        r"PLANTA ELECTRICA|GENERADOR|ESTACION DE BATERIA|ESTACION DE ENERGIA|BATERRY PACK|PANEL SOLAR|"
+        r"MOTOSIERRA|DESMALEZADORA|PODADORA|SOPLADORA|"
+        r"BATERIA DE IONES|BATERIA 20V|BATERIA 12V|CARGADOR DE BATERIA 20V|INGCO|TOTAL TOOLS|"
+        r"BOLSO DE HERRAMIENTAS|CAJA DE HERRAMIENTAS|ESCALERA|CARRETILLA|"
+        r"CANDADO|CERRADURA|BISAGRA|TORNILLO|CLAVO|CINTA AISLANTE|TEFLON|"
+        r"PROTECTOR DE VOLTAJE|PROTECTOR DE AIRE|PROTECTOR DE NEVERA|PROTECTOR DE EQUIPOS|"
+        r"REGLETA|EXTENSION ELECTRICA|TOMACORRIENTE|INTERRUPTOR|BREAKER|BOMBILLO|REFLECTOR|"
+        r"ADITIVO|LUBRICANTE|ACEITE DE MOTOR|REFRIGERANTE|LIGA DE FRENO|LIMPIA INYECTOR|"
+        r"GATO HIDRAULICO|CAJA FUERTE|CAJA D/SEGURIDAD|BATERIAS ALCALINAS|PILAS AA|PILAS AAA|"
+        r"MANGUERA|LLAVE DE PASO|VALVULA|TUBERIA)\b"
+    )),
+
+    # 9. Línea Hogar (pequeños electrodomésticos y cuidado personal)
+    ("Línea Hogar", re.compile(
+        r"\b(LICUADORA|CAFETERA|FREIDORA|AIR FRYER|MICROONDAS|HORNO ELECTRICO|HORNO TOSTADOR|"
+        r"TOSTADORA|SANDWICHERA|WAFLERA|BATIDORA|PROCESADOR DE ALIMENTOS|PICATODO|"
+        r"EXTRACTOR DE JUGO|EXPRIMIDOR ELECTRICO|HERVIDOR|TETERA ELECTRICA|ESPUMADOR|"
+        r"ARROCERA|OLLA DE PRESION ELECTRICA|OLLA MULTIUSO|MULTICOOKER|ASADOR|PARRILLERA|"
+        r"FUENTE CHOCOLATERA|MAQUINA DE COTUFA|PALOMITERA|MAQUINA DE HIELO|"
+        r"PLANCHA DE VAPOR|PLANCHA SECA|PLANCHA DE ROPA|VAPORIZADOR DE PRENDAS|"
+        r"ASPIRADORA|ROBOT ASPIRADOR|LIMPIADOR DE MANCHAS|MAQUINA DE COSER|"
+        r"VENTILADOR|ABANICO|CIRCULADOR DE AIRE|ENFRIADOR DE AIRE|DESHUMIDIFICADOR|HUMIDIFICADOR|"
+        r"CALENTADOR DE AGUA|TERMOTANQUE|DUCHA ELECTRICA|"
+        r"SECADOR DE CABELLO|PLANCHA DE CABELLO|RIZADOR|CEPILLO SECADOR|CEPILLO ALISADOR|"
+        r"AFEITADORA|BARBERA|CORTADORA DE CABELLO|RECORTADORA|TRIMMER|DEPILADORA|"
+        r"BALANZA DE BAÑO|PESO DIGITAL|BALANZA DE COCINA|MASAJEADOR|TENSIOMETRO|NEBULIZADOR)\b"
+    )),
+
+    # 10. Papelería y Oficina (útiles escolares, arte, oficina)
+    ("Papelería y Oficina", re.compile(
+        r"\b(ACUARELA|TEMPERA|PLASTILINA|CREYON|CRAYON|LAPIZ|LAPICES|BOLIGRAFO|MARCADOR|"
+        r"RESALTADOR|BORRADOR|SACAPUNTAS|TIJERA ESCOLAR|REGLA|COMPAS|ESCUADRA|TRANSPORTADOR|"
+        r"CUADERNO|LIBRETA|BLOCK DE DIBUJO|CARTULINA|HOJA BLANCA|RESMA|CARPETA|ARCHIVADOR|"
+        r"ENGRAPADORA|GRAPA|CLIP|CHINCHETA|PERFORADORA|PEGA EN BARRA|SILICON LIQUIDO|"
+        r"CINTA ADHESIVA|CORRECTOR|CALCULADORA|PIZARRA|BORRADOR DE PIZARRA|CARTUCHERA|"
+        r"MORRAL ESCOLAR|PINCEL|LIENZO|PINTURA ACRILICA|FOAMI|PAPEL CREPE|PAPEL LUSTRE|"
+        r"SELLADOR|ETIQUETA|POST-?IT|NOTAS ADHESIVAS|PORTALAPICES|BANDEJA DE ESCRITORIO)\b"
+    )),
+
+    # 11. Viaje y Recreación (maletas, bolsos, bicicletas, juguetes, camping, playa)
+    ("Viaje y Recreación", re.compile(
+        r"\b(MALETA|VALIJA|BOLSO DE VIAJE|BOLSO DE MANO|BOLSO DE PLAYA|BOLSO DEPORTIVO|"
+        r"MORRAL|MOCHILA|NECESER|CARTERA|BILLETERA|"
+        r"BICICLETA|PATINETA|MONOPATIN|PATINES|TRICICLO|CASCO P/BICICLETA|"
+        r"JUGUETE|JUG\.|MUÑECA|PELOTA|BALON|RAQUETA|RACKETA|DOMINO|AJEDREZ|ROMPECABEZAS|"
+        r"PISCINA|FLOTADOR|SALVAVIDAS|COLCHONETA|CARPA|CAMPING|SILLA DE PLAYA|SILLA CAMPING|"
+        r"CAVA TERMICA|COOLER|SOMBRILLA DE PLAYA|PARAGUAS|PESCA|MANCUERNA|LENTES NADAR|YOGA)\b"
+    )),
+
+    # 12. Hogar y Decoración (muebles, lencería, decoración, iluminación decorativa, organización)
+    ("Hogar y Decoración", re.compile(
+        r"\b(SABANA|SABANAS|EDREDON|DUVET|COBIJA|FRAZADA|MANTA|COLCHA|CUBRECAMA|"
+        r"ALMOHADA|ALMOHADON|COJIN|COJINES|FUNDA|TOALLA|TOALLAS|BATA DE BAÑO|"
+        r"CORTINA|CORTINAS|BORLA|TUBO DE CORTINA|RIEL|ALFOMBRA|TAPETE|FELPUDO|"
+        r"COLCHON|BOX SPRING|CAMA|LITERA|SOFA|MUEBLE|POLTRONA|BUTACA|SILLA|BANCO|TABURETE|"
+        r"MESA|COMEDOR|ESCRITORIO|ESTANTE|REPISA|ARMARIO|CLOSET|GAVETERO|COMODA|ZAPATERA|"
+        r"PERCHERO|GANCHO DE ROPA|CESTA|CANASTA|ORGANIZADOR|CAJA ORGANIZADORA|CARRITO DE BAR|"
+        r"CUADRO|ESPEJO|RELOJ DE PARED|PORTARETRATO|FLORERO|JARRON|MACETA|PLANTA ARTIFICIAL|"
+        r"ADORNO|FIGURA DECORATIVA|VELA|PORTAVELA|DIFUSOR|AROMATIZANTE|INCIENSO|"
+        r"PANEL DE PARED 3D|LAMINA DE PIEDRA|PAPEL TAPIZ|VINIL DECORATIVO|"
+        r"LAMPARA|PLAFON|APLIQUES?|ARBOL DE NAV|NAVIDAD|NAV\.|GUIRNALDA|ESFERA|"
+        r"CAMINO DE MESA|MANTEL|INDIVIDUAL|TAPICERIA|BAÑO|DISPENSADOR DE JABON|JABONERA|"
+        r"BASURERO|PAPELERA|CEPILLO DE BAÑO|ESCOBA|COLETO|TRAPEADOR|TOBO|BALDE|TENDEDERO)\b"
+    )),
+]
+
+# Respaldo por sub-prefijo ERP (solo si ninguna regla semántica por descripción coincidió)
+SUBPREFIX_FALLBACK = {
+    "BOD": "Bodegón",
+    "VID": "Video",
+    "SON": "Audio",
+    "CARBOC": "Audio",
+    "CARRV": "Audio",
+    "EMA": "Audio",
+    "TEL": "Telefonía",
+    "COM": "Tecnología",
+    "GAM": "Tecnología",
+    "EMS": "Tecnología",
+    "BLA": "Línea blanca",
+    "COC": "Cocinas",
+    "HOGOLL": "Cocinas",
+    "HOGSAR": "Cocinas",
+    "LENUTE": "Cocinas",
+    "LENVAJ": "Cocinas",
+    "LENVAS": "Cocinas",
+    "NACAHO": "Cocinas",
+    "FER": "Ferretería",
+    "EMP": "Ferretería",
+    "HOGHEE": "Ferretería",
+    "HOGHID": "Ferretería",
+    "HOGMIS": "Ferretería",
+    "EMR": "Línea Hogar",
+    "HOG": "Línea Hogar",
+    "NACLIB": "Papelería y Oficina",
+    "LENMAL": "Viaje y Recreación",
+    "LENJAD": "Viaje y Recreación",
+    "LEN": "Hogar y Decoración",
+    "MUE": "Hogar y Decoración",
+    "CON": "Hogar y Decoración",
+    "ACT": "Hogar y Decoración",
+    "NAC": "Hogar y Decoración",
+    "CAR": "Ferretería",
+}
+
+
+def classify_product(codigo: str, descripcion: str) -> str:
+    code = (codigo or "").strip().upper()
+    desc = _norm_text(descripcion)
+
+    # 1. Todos los artículos con prefijo BOD son Bodegón (alimentos, bebidas, licores, dulces)
+    if code.startswith("BOD"):
+        return "Bodegón"
+
+    # 2. Reglas especiales de alta prioridad para evitar colisiones entre categorías
+    if "AIR FRIYER" in desc or "AIR FRYER" in desc:
+        if "ALMOHADILLA" in desc or "MOLDE" in desc or "PAPEL" in desc:
+            return "Cocinas"
+        return "Línea Hogar"
+
+    if "EXTRACTOR DE JUGO" in desc or "CAFETERA" in desc:
+        return "Línea Hogar"
+
+    if "ESTACION DE BATERIA" in desc or "BATERRY PACK" in desc or "PLANTA ELECTRICA" in desc or "GENERADOR" in desc:
+        return "Ferretería"
+
+    if "CARGADOR" in desc and any(k in desc for k in ("INGCO", "20V", "12V", "TALADRO", "P20S", "BATERIA DE AUTO", "ARRANCADOR")):
+        return "Ferretería"
+
+    if "BATERIA DE COCINA" in desc or "GRIFO" in desc or "GRIFERIA" in desc or "FREGADERO" in desc:
+        if not code.startswith("ACTEXH"):
+            return "Cocinas"
+
+    if "CARRITO DE BAR" in desc or "CARRITO AUXILIAR" in desc or "CARRITO ORGANIZADOR" in desc:
+        return "Hogar y Decoración"
+
+    if "LAMPARA" in desc or "BOMBILLO" in desc or "REFLECTOR" in desc:
+        if "REFLECTOR" in desc or "BOMBILLO" in desc:
+            return "Ferretería"
+        return "Hogar y Decoración"
+
+    if code.startswith("ACTEXH"):
+        return "Hogar y Decoración"
+
+    # 3. Evaluar reglas semánticas sobre la descripción
+    for category, pattern in RULES:
+        if pattern.search(desc):
+            return category
+
+    # 4. Respaldo por sub-prefijo ERP (6 chars primero, luego 3 chars)
+    if len(code) >= 6 and code[:6] in SUBPREFIX_FALLBACK:
+        return SUBPREFIX_FALLBACK[code[:6]]
+    if len(code) >= 3 and code[:3] in SUBPREFIX_FALLBACK:
+        return SUBPREFIX_FALLBACK[code[:3]]
+
+    return "Hogar y Decoración"

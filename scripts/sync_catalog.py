@@ -26,6 +26,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from PIL import Image
 
+from categorizer import classify_product
+
 Image.MAX_IMAGE_PIXELS = None
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -36,29 +38,6 @@ CACHE_DIR = REPO_ROOT / ".cache"
 CSV_FILE_ID = "1nxitwE3crrP7XPcf4qvWBzlCPawWOunb"
 DRIVE_IMAGES_FOLDER_ID = "1LeZ4u9NxIk5S_D5TlALZ3NUVqTuZZ4La"
 KRASH_SITEMAP_URL = "https://www.krash-depot.com/sitemap.xml"
-
-CATEGORY_MAP = {
-    "BLA": "Línea Blanca",
-    "HOG": "Hogar y Electrodomésticos",
-    "COC": "Cocina",
-    "VID": "Video y TV",
-    "SON": "Audio y Sonido",
-    "TEL": "Telefonía y Accesorios",
-    "COM": "Computación",
-    "GAM": "Gaming",
-    "MUE": "Muebles",
-    "LEN": "Lencería y Decoración",
-    "BOD": "Bodegón",
-    "FER": "Ferretería",
-    "CAR": "Automotriz",
-    "NAC": "Nacionales y Varios",
-    "EMA": "Empaques y Suministros",
-    "EMR": "Empaques y Suministros",
-    "EMP": "Empaques y Suministros",
-    "EMS": "Empaques y Suministros",
-    "CON": "Consumibles",
-    "ACT": "Activos y Otros",
-}
 
 
 def norm(text: str) -> str:
@@ -343,8 +322,7 @@ def main():
         if not codigo and not desc:
             continue
 
-        cat_code = codigo[:3].upper()
-        category = CATEGORY_MAP.get(cat_code, "Otros")
+        category = classify_product(codigo, desc)
         nmod = norm(modelo)
 
         drive_hit = None

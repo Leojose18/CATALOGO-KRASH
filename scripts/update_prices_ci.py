@@ -19,6 +19,8 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timezone
 from pathlib import Path
 
+from categorizer import classify_product
+
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DATA_DIR = REPO_ROOT / "data"
 CATALOG_JSON = DATA_DIR / "catalog.json"
@@ -27,29 +29,6 @@ CSV_FILE_ID = "1nxitwE3crrP7XPcf4qvWBzlCPawWOunb"
 CSV_PUBLIC_URL = f"https://drive.google.com/uc?export=download&id={CSV_FILE_ID}"
 DRIVE_IMAGES_FOLDER_ID = "1LeZ4u9NxIk5S_D5TlALZ3NUVqTuZZ4La"
 KRASH_SITEMAP_URL = "https://www.krash-depot.com/sitemap.xml"
-
-CATEGORY_MAP = {
-    "BLA": "Línea Blanca",
-    "HOG": "Hogar y Electrodomésticos",
-    "COC": "Cocina",
-    "VID": "Video y TV",
-    "SON": "Audio y Sonido",
-    "TEL": "Telefonía y Accesorios",
-    "COM": "Computación",
-    "GAM": "Gaming",
-    "MUE": "Muebles",
-    "LEN": "Lencería y Decoración",
-    "BOD": "Bodegón",
-    "FER": "Ferretería",
-    "CAR": "Automotriz",
-    "NAC": "Nacionales y Varios",
-    "EMA": "Empaques y Suministros",
-    "EMR": "Empaques y Suministros",
-    "EMP": "Empaques y Suministros",
-    "EMS": "Empaques y Suministros",
-    "CON": "Consumibles",
-    "ACT": "Activos y Otros",
-}
 
 
 def norm(text: str) -> str:
@@ -167,7 +146,7 @@ def main() -> int:
             "m": modelo,
             "p": precio,
             "s": stock,
-            "cat": CATEGORY_MAP.get(codigo[:3].upper(), "Otros"),
+            "cat": classify_product(codigo, desc),
             "nmod": nmod,
             "img_meta": existing_img,
         })
