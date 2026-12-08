@@ -412,6 +412,14 @@ select {
   color: var(--brand-red);
 }
 
+.sug-price-old {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--ink-muted);
+  text-decoration: line-through;
+  line-height: 1.1;
+}
+
 .sug-stock {
   font-size: 0.68rem;
   font-weight: 600;
@@ -601,6 +609,32 @@ select {
   background: var(--brand-red-soft);
   border-color: rgba(204, 33, 42, 0.22);
   color: var(--brand-red-dark);
+}
+
+.sidebar-cat-item[data-category="Promociones"] {
+  background: linear-gradient(90deg, #FFF5F5 0%, #FFFFFF 100%);
+  border-color: rgba(204, 33, 42, 0.24);
+  color: var(--brand-red-dark);
+  font-weight: 700;
+}
+
+.sidebar-cat-item[data-category="Promociones"]:hover {
+  background: var(--brand-red-soft);
+}
+
+.sidebar-cat-item[data-category="Promociones"].active {
+  background: var(--brand-red-soft);
+  border-color: rgba(204, 33, 42, 0.42);
+}
+
+.sidebar-cat-item[data-category="Promociones"] .sidebar-cat-icon {
+  background: var(--brand-red);
+  color: #FFFFFF;
+}
+
+.sidebar-cat-item[data-category="Promociones"] .sidebar-cat-count {
+  background: var(--brand-red);
+  color: #FFFFFF;
 }
 
 .sidebar-cat-icon {
@@ -822,6 +856,19 @@ select {
   border-color: rgba(204, 33, 42, 0.35);
   color: var(--brand-red-dark);
   font-weight: 700;
+}
+
+.mobile-cat-pill[data-category="Promociones"] {
+  border-color: rgba(204, 33, 42, 0.35);
+  color: var(--brand-red-dark);
+  background: #FFF5F5;
+  font-weight: 700;
+}
+
+.mobile-cat-pill[data-category="Promociones"].active {
+  background: var(--brand-red);
+  border-color: var(--brand-red);
+  color: #FFFFFF;
 }
 
 .sidebar-backdrop {
@@ -1119,6 +1166,20 @@ select {
   background: var(--status-ok-dot);
 }
 
+.card-badges-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.badge-promo {
+  background: var(--brand-red);
+  color: #FFFFFF;
+  letter-spacing: 0.03em;
+  box-shadow: 0 2px 6px rgba(204, 33, 42, 0.28);
+}
+
 .badge-stock-out {
   background: var(--status-out-bg);
   color: var(--status-out-text);
@@ -1209,6 +1270,29 @@ select {
   font-weight: 800;
   letter-spacing: -0.02em;
   color: var(--ink-primary);
+}
+
+.price-stack {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.12;
+  gap: 2px;
+}
+
+.price-old {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--ink-muted);
+  text-decoration: line-through;
+  text-decoration-thickness: 1.5px;
+  text-decoration-color: rgba(118, 124, 139, 0.85);
+}
+
+.price-promo {
+  font-size: 1.24rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--brand-red);
 }
 
 .card-price-na {
@@ -1644,10 +1728,22 @@ select {
 }
 
 .modal-price {
+  display: inline-flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 10px;
   font-size: 1.65rem;
   font-weight: 800;
   color: var(--brand-red);
   letter-spacing: -0.025em;
+}
+
+.modal-price-old {
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--ink-muted);
+  text-decoration: line-through;
+  text-decoration-thickness: 1.8px;
 }
 
 .modal-stock {
@@ -1843,6 +1939,14 @@ select {
   font-weight: 800;
   color: var(--brand-red);
   margin-top: 2px;
+}
+
+.quote-price-old {
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: var(--ink-muted);
+  text-decoration: line-through;
+  margin-right: 5px;
 }
 
 .qty-controls {

@@ -440,6 +440,16 @@ def main():
                     print(f"  Internet imágenes procesadas: {done}/{len(inet_to_download)}")
         print(f"  Internet imágenes descargadas con éxito: {len(inet_local_paths)}/{len(inet_to_download)}")
 
+    # Cargar promociones activas desde data/promociones.json
+    promo_map = {}
+    promo_file = DATA_DIR / "promociones.json"
+    if promo_file.exists():
+        promo_data = json.loads(promo_file.read_text(encoding="utf-8"))
+        for m_key, m_price in (promo_data.get("items") or {}).items():
+            nk = norm(m_key)
+            if nk:
+                promo_map[nk] = round(float(m_price), 2)
+
     # Paso 4: Construir data/catalog.json compacto
     products = []
     stats = {
@@ -450,6 +460,7 @@ def main():
         "withInternetImage": 0,
         "withImage": 0,
         "inStockWithImage": 0,
+        "promos": 0,
     }
     cat_counts = {}
 
@@ -502,6 +513,10 @@ def main():
             "cat": item["category"],
             "sub": item["sub"],
         }
+        nmod = norm(item["modelo"])
+        if nmod and nmod in promo_map:
+            entry["promo"] = promo_map[nmod]
+            stats["promos"] += 1
         if img:
             entry["img"] = img
             entry["src"] = src

@@ -22,6 +22,7 @@
 
   const CATEGORY_ICONS = {
     "Todas": '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.2"/><rect x="14" y="3" width="7" height="7" rx="1.2"/><rect x="3" y="14" width="7" height="7" rx="1.2"/><rect x="14" y="14" width="7" height="7" rx="1.2"/></svg>',
+    "Promociones": '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.59 13.41 13.42 20.58a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>',
     "Línea blanca": '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="2" width="16" height="20" rx="2"/><line x1="4" y1="7" x2="20" y2="7"/><circle cx="12" cy="14" r="4"/><circle cx="12" cy="14" r="1.5"/></svg>',
     "Video": '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="14" rx="2"/><polyline points="17 2 12 6 7 2"/></svg>',
     "Audio": '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>',
@@ -403,6 +404,23 @@
     }).format(val);
   }
 
+  function hasPromo(p) {
+    return Boolean(p && typeof p.promo === "number" && p.promo > 0);
+  }
+
+  function getEffectivePrice(p) {
+    return hasPromo(p) ? p.promo : (p?.p || 0);
+  }
+
+  function getPromoBadgeText(p) {
+    if (!hasPromo(p)) return "";
+    if (p.p > p.promo) {
+      const pct = Math.round(((p.p - p.promo) / p.p) * 100);
+      if (pct >= 1) return `PROMO -${pct}%`;
+    }
+    return "PROMO";
+  }
+
   function formatStockShort(stock) {
     const qty = Math.floor(stock || 0);
     if (qty <= 0) return "Agotado";
@@ -570,6 +588,8 @@
   function renderCategories() {
     const counts = new Map();
     const subCountsByCat = new Map();
+    const promoSubCounts = new Map();
+    let promoCount = 0;
     const base = state.inStockOnly
       ? state.products.filter((p) => p.s > 0)
       : state.products;
@@ -581,17 +601,30 @@
         const sm = subCountsByCat.get(p.cat);
         sm.set(p.sub, (sm.get(p.sub) || 0) + 1);
       }
+      if (hasPromo(p)) {
+        promoCount++;
+        promoSubCounts.set(p.cat, (promoSubCounts.get(p.cat) || 0) + 1);
+      }
     }
 
-    const sortedCats = Array.from(counts.entries()).sort((a, b) => {
-      const ia = CATEGORY_ORDER.indexOf(a[0]);
-      const ib = CATEGORY_ORDER.indexOf(b[0]);
-      if (ia !== -1 && ib !== -1) return ia - ib;
-      if (ia !== -1) return -1;
-      if (ib !== -1) return 1;
-      return b[1] - a[1];
-    });
-    const items = [["Todas", base.length], ...sortedCats];
+    if (promoCount > 0) {
+      counts.set("Promociones", promoCount);
+      subCountsByCat.set("Promociones", promoSubCounts);
+    }
+
+    const sortedCats = Array.from(counts.entries())
+      .filter(([cat]) => cat !== "Promociones")
+      .sort((a, b) => {
+        const ia = CATEGORY_ORDER.indexOf(a[0]);
+        const ib = CATEGORY_ORDER.indexOf(b[0]);
+        if (ia !== -1 && ib !== -1) return ia - ib;
+        if (ia !== -1) return -1;
+        if (ib !== -1) return 1;
+        return b[1] - a[1];
+      });
+    const items = promoCount > 0
+      ? [["Todas", base.length], ["Promociones", promoCount], ...sortedCats]
+      : [["Todas", base.length], ...sortedCats];
 
     els.categoriesList.innerHTML = items
       .map(([cat, count]) => {
@@ -611,7 +644,12 @@
           subHtml = `<div class="sidebar-sub-list">${subItems
             .map(([subName, subCnt]) => {
               const subAct = state.subcategory === subName ? " active" : "";
-              const subLabel = subName === "Todas" ? "Todas las sublíneas" : subName;
+              const subLabel =
+                subName === "Todas"
+                  ? cat === "Promociones"
+                    ? "Todas las promociones"
+                    : "Todas las sublíneas"
+                  : subName;
               return `
                 <button type="button" class="sidebar-sub-item${subAct}" data-subcategory="${escapeHtml(subName)}">
                   <span>${escapeHtml(subLabel)}</span>
@@ -712,8 +750,13 @@
       const p = state.products[i];
       if (state.inStockOnly && !(p.s > 0)) continue;
       if (state.withImageOnly && !p.img) continue;
-      if (state.category !== "Todas" && p.cat !== state.category) continue;
-      if (state.subcategory !== "Todas" && p.sub !== state.subcategory) continue;
+      if (state.category === "Promociones") {
+        if (!hasPromo(p)) continue;
+        if (state.subcategory !== "Todas" && p.cat !== state.subcategory) continue;
+      } else {
+        if (state.category !== "Todas" && p.cat !== state.category) continue;
+        if (state.subcategory !== "Todas" && p.sub !== state.subcategory) continue;
+      }
       if (state.imageSource !== "all" && p._src !== state.imageSource) continue;
 
       if (expandedTerms.length > 0) {
@@ -728,10 +771,10 @@
     // Ordenamiento
     switch (state.sort) {
       case "price-asc":
-        scoredList.sort((a, b) => (a.p.p || 9999999) - (b.p.p || 9999999));
+        scoredList.sort((a, b) => (getEffectivePrice(a.p) || 9999999) - (getEffectivePrice(b.p) || 9999999));
         break;
       case "price-desc":
-        scoredList.sort((a, b) => (b.p.p || 0) - (a.p.p || 0));
+        scoredList.sort((a, b) => (getEffectivePrice(b.p) || 0) - (getEffectivePrice(a.p) || 0));
         break;
       case "name-asc":
         scoredList.sort((a, b) => a.p.d.localeCompare(b.p.d, "es"));
@@ -881,6 +924,9 @@
           ? `<img src="${escapeHtml(getCardImageUrl(p.img))}" alt="" loading="lazy" />`
           : `<span class="sug-thumb-empty">SIN FOTO</span>`;
         const stockText = formatStockShort(p.s);
+        const sugPriceHtml = hasPromo(p)
+          ? `${p.p > 0 ? `<div class="sug-price-old">${formatPrice(p.p)}</div>` : ""}<div class="sug-price">${formatPrice(p.promo)}</div>`
+          : `<div class="sug-price">${formatPrice(p.p)}</div>`;
         html += `
           <button type="button" class="sug-item" role="option" data-sug-action="open" data-code="${escapeHtml(p.c)}">
             <span class="sug-thumb">${thumb}</span>
@@ -892,7 +938,7 @@
               </span>
             </span>
             <span class="sug-right">
-              <div class="sug-price">${formatPrice(p.p)}</div>
+              ${sugPriceHtml}
               <div class="sug-stock${p.s > 0 ? "" : " out"}">${stockText}</div>
             </span>
           </button>
@@ -961,6 +1007,10 @@
   function renderProductCard(p) {
     const inQuote = Boolean(state.quote[p.c]);
     const qty = state.quote[p.c] || 0;
+    const promo = hasPromo(p);
+    const promoBadge = promo
+      ? `<span class="badge badge-promo">${getPromoBadgeText(p)}</span>`
+      : "";
     const srcBadge =
       p._src === "drive"
         ? `<span class="badge badge-drive">Drive</span>`
@@ -968,7 +1018,7 @@
         ? `<span class="badge badge-web">Web</span>`
         : p._src === "internet"
         ? `<span class="badge badge-internet">Internet</span>`
-        : `<span></span>`;
+        : "";
 
     const stockBadge =
       p.s > 0
@@ -979,16 +1029,17 @@
       ? `<img src="${escapeHtml(getCardImageUrl(p.img))}" alt="${escapeHtml(p.d)}" loading="lazy" decoding="async" data-fallback-model="${escapeHtml(p.m)}" />`
       : fallbackSvgMarkup(p.m);
 
-    const priceHtml =
-      p.p > 0
-        ? `<span class="card-price">${formatPrice(p.p)}</span>`
-        : `<span class="card-price-na">Consultar</span>`;
+    const priceHtml = promo
+      ? `<div class="price-stack">${p.p > 0 ? `<span class="price-old">${formatPrice(p.p)}</span>` : ""}<span class="price-promo">${formatPrice(p.promo)}</span></div>`
+      : p.p > 0
+      ? `<span class="card-price">${formatPrice(p.p)}</span>`
+      : `<span class="card-price-na">Consultar</span>`;
 
     return `
       <article class="product-card" data-code="${escapeHtml(p.c)}">
         <div class="card-media" data-action="open-modal" data-code="${escapeHtml(p.c)}">
           <div class="card-badges">
-            ${srcBadge}
+            <div class="card-badges-left">${promoBadge}${srcBadge}</div>
             ${stockBadge}
           </div>
           ${mediaHtml}
@@ -1084,6 +1135,7 @@
         : "Sin imagen registrada";
 
     els.modalBadges.innerHTML = `
+      ${hasPromo(p) ? `<span class="badge badge-promo">${getPromoBadgeText(p)}</span>` : ""}
       ${p._src === "drive" ? `<span class="badge badge-drive">Imagen Google Drive</span>` : ""}
       ${p._src === "web" ? `<span class="badge badge-web">Imagen krash-depot.com</span>` : ""}
       ${p._src === "internet" ? `<span class="badge badge-internet">Imagen Internet</span>` : ""}
@@ -1091,7 +1143,11 @@
     `;
 
     els.modalTitle.textContent = p.d;
-    els.modalPrice.textContent = formatPrice(p.p);
+    if (hasPromo(p)) {
+      els.modalPrice.innerHTML = `${p.p > 0 ? `<span class="modal-price-old">${formatPrice(p.p)}</span>` : ""}<span>${formatPrice(p.promo)}</span>`;
+    } else {
+      els.modalPrice.textContent = formatPrice(p.p);
+    }
     els.modalStock.textContent = formatStockModal(p.s);
     els.modalModel.textContent = p.m || "—";
     els.modalCode.textContent = p.c || "—";
@@ -1185,7 +1241,7 @@
       .filter((x) => x.product);
 
     const totalUnits = entries.reduce((acc, x) => acc + x.qty, 0);
-    const totalAmount = entries.reduce((acc, x) => acc + (x.product.p || 0) * x.qty, 0);
+    const totalAmount = entries.reduce((acc, x) => acc + getEffectivePrice(x.product) * x.qty, 0);
 
     els.quoteSubtitle.textContent = `${totalUnits} ${totalUnits === 1 ? "artículo seleccionado" : "artículos seleccionados"}`;
     els.quoteTotal.textContent = formatPrice(totalAmount);
@@ -1205,13 +1261,17 @@
         const thumb = p.img
           ? `<img src="${escapeHtml(getCardImageUrl(p.img))}" alt="${escapeHtml(p.d)}" />`
           : `<span style="font-size:0.65rem;color:#888;font-weight:700;">SIN FOTO</span>`;
+        const unitPrice = getEffectivePrice(p);
+        const oldPriceSpan = hasPromo(p) && p.p > 0
+          ? `<span class="quote-price-old">${formatPrice(p.p)}</span>`
+          : "";
         return `
           <div class="quote-item">
             <div class="quote-item-thumb">${thumb}</div>
             <div class="quote-item-info">
               <p class="quote-item-title">${escapeHtml(p.d)}</p>
               <div class="quote-item-meta">${escapeHtml(p.m || p.c)}</div>
-              <div class="quote-item-price">${formatPrice(p.p)} × ${qty}</div>
+              <div class="quote-item-price">${oldPriceSpan}${formatPrice(unitPrice)} × ${qty}</div>
             </div>
             <div class="qty-controls">
               <button type="button" class="qty-btn" data-qty-code="${escapeHtml(p.c)}" data-delta="-1" aria-label="Restar">−</button>
@@ -1233,10 +1293,12 @@
     let total = 0;
     const lines = ["*Cotización — Catálogo Digital Krash Depot*", ""];
     entries.forEach(({ product: p, qty }, idx) => {
-      const sub = (p.p || 0) * qty;
+      const unitPrice = getEffectivePrice(p);
+      const sub = unitPrice * qty;
       total += sub;
-      lines.push(`${idx + 1}. ${p.d}`);
-      lines.push(`   Modelo: ${p.m || p.c} | Cant: ${qty} | Unit: ${formatPrice(p.p)} | Sub: ${formatPrice(sub)}`);
+      const promoNote = hasPromo(p) ? " (PROMO)" : "";
+      lines.push(`${idx + 1}. ${p.d}${promoNote}`);
+      lines.push(`   Modelo: ${p.m || p.c} | Cant: ${qty} | Unit: ${formatPrice(unitPrice)} | Sub: ${formatPrice(sub)}`);
     });
     lines.push("");
     lines.push(`*Total estimado: ${formatPrice(total)}*`);

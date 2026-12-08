@@ -187,6 +187,22 @@ def main() -> int:
                         entry["gal"] = imgs[1:5]
                     web_new_imgs[nmod] = entry
 
+    # Cargar promociones activas desde data/promociones.json
+    promo_map = {}
+    promo_meta = None
+    promo_file = DATA_DIR / "promociones.json"
+    if promo_file.exists():
+        promo_data = json.loads(promo_file.read_text(encoding="utf-8"))
+        promo_meta = {
+            "campaign": promo_data.get("campaign", "Promociones"),
+            "start": promo_data.get("start", ""),
+            "end": promo_data.get("end", ""),
+        }
+        for m_key, m_price in (promo_data.get("items") or {}).items():
+            nk = norm(m_key)
+            if nk:
+                promo_map[nk] = round(float(m_price), 2)
+
     products = []
     stats = {
         "total": 0,
@@ -196,6 +212,7 @@ def main() -> int:
         "withInternetImage": 0,
         "withImage": 0,
         "inStockWithImage": 0,
+        "promos": 0,
     }
     cat_counts = {}
 
@@ -210,6 +227,9 @@ def main() -> int:
             "cat": item["cat"],
             "sub": item["sub"],
         }
+        if item["nmod"] and item["nmod"] in promo_map:
+            entry["promo"] = promo_map[item["nmod"]]
+            stats["promos"] += 1
         src = "none"
         if meta and meta.get("img"):
             entry.update(meta)
