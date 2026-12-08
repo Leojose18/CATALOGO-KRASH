@@ -122,6 +122,7 @@
     sidebarBackdrop: document.getElementById("sidebar-backdrop"),
     sidebarCloseBtn: document.getElementById("sidebar-close-btn"),
     mobileCatsBtn: document.getElementById("mobile-cats-btn"),
+    mobileCatStrip: document.getElementById("mobile-cat-strip"),
     categoriesList: document.getElementById("categories-list"),
     resultsSummary: document.getElementById("results-summary"),
     filterInStock: document.getElementById("filter-instock"),
@@ -586,6 +587,25 @@
         `;
       })
       .join("");
+
+    if (els.mobileCatStrip) {
+      els.mobileCatStrip.innerHTML = items
+        .map(([cat, count]) => {
+          const active = state.category === cat ? " active" : "";
+          const label = cat === "Todas" ? "Todos" : cat;
+          return `
+            <button type="button" class="mobile-cat-pill${active}" data-category="${escapeHtml(cat)}">
+              <span>${escapeHtml(label)}</span>
+              <span style="opacity:0.7;font-size:0.7rem;">${count.toLocaleString("es-VE")}</span>
+            </button>
+          `;
+        })
+        .join("");
+      const activeMobile = els.mobileCatStrip.querySelector(".mobile-cat-pill.active");
+      if (activeMobile) {
+        activeMobile.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
+      }
+    }
   }
 
   function openMobileSidebar() {
@@ -1272,6 +1292,16 @@
       renderCategories();
       applyFilters(true);
       closeMobileSidebar();
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    });
+
+    // Categorías rápidas en barra fija móvil
+    els.mobileCatStrip?.addEventListener("click", (e) => {
+      const btn = e.target.closest(".mobile-cat-pill");
+      if (!btn) return;
+      state.category = btn.getAttribute("data-category") || "Todas";
+      renderCategories();
+      applyFilters(true);
       window.scrollTo({ top: 0, behavior: "smooth" });
     });
 

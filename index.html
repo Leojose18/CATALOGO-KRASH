@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=20261208b" />
+  <link rel="stylesheet" href="styles.css?v=20261208c" />
 </head>
 <body>
   <!-- Encabezado corporativo Krash Depot -->
@@ -68,6 +68,19 @@
         </button>
       </div>
     </div>
+
+    <!-- Barra fija de categorías para móvil/tablet (congelada al hacer scroll) -->
+    <div class="mobile-sticky-cats" aria-label="Acceso rápido a categorías">
+      <button type="button" id="mobile-cats-btn" class="mobile-cats-btn" aria-label="Abrir menú de categorías">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <line x1="4" y1="7" x2="20" y2="7"></line>
+          <line x1="4" y1="12" x2="20" y2="12"></line>
+          <line x1="4" y1="17" x2="20" y2="17"></line>
+        </svg>
+        <span>Categorías</span>
+      </button>
+      <div id="mobile-cat-strip" class="mobile-cat-strip" role="navigation" aria-label="Categorías rápidas"></div>
+    </div>
   </header>
 
   <!-- Backdrop móvil para barra lateral -->
@@ -104,14 +117,6 @@
         <!-- Barra de filtros y métricas -->
         <section class="toolbar" aria-label="Filtros del catálogo">
           <div class="toolbar-left">
-            <button type="button" id="mobile-cats-btn" class="mobile-cats-btn" aria-label="Abrir categorías">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <line x1="4" y1="7" x2="20" y2="7"></line>
-                <line x1="4" y1="12" x2="20" y2="12"></line>
-                <line x1="4" y1="17" x2="20" y2="17"></line>
-              </svg>
-              <span>Categorías</span>
-            </button>
             <p class="results-summary" id="results-summary">Cargando catálogo...</p>
             <div class="quick-toggles">
               <label class="toggle-chip" for="filter-instock">
@@ -323,6 +328,6 @@
   <!-- Notificación toast -->
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
-  <script src="app.js?v=20261208b" defer></script>
+  <script src="app.js?v=20261208c" defer></script>
 </body>
 </html>
