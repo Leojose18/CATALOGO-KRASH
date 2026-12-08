@@ -100,6 +100,7 @@
     page: 1,
     query: "",
     category: "Todas",
+    subcategory: "Todas",
     inStockOnly: true,
     withImageOnly: false,
     imageSource: "all",
@@ -124,6 +125,7 @@
     mobileCatsBtn: document.getElementById("mobile-cats-btn"),
     mobileCatStrip: document.getElementById("mobile-cat-strip"),
     categoriesList: document.getElementById("categories-list"),
+    subcategoriesBar: document.getElementById("subcategories-bar"),
     resultsSummary: document.getElementById("results-summary"),
     filterInStock: document.getElementById("filter-instock"),
     filterWithImg: document.getElementById("filter-with-img"),
@@ -150,6 +152,7 @@
     copyModelBtn: document.getElementById("copy-model-btn"),
     modalCode: document.getElementById("modal-code"),
     modalCategory: document.getElementById("modal-category"),
+    modalSubcategory: document.getElementById("modal-subcategory"),
     modalSource: document.getElementById("modal-source"),
     modalAddQuote: document.getElementById("modal-add-quote"),
     modalWebLink: document.getElementById("modal-web-link"),
@@ -476,12 +479,12 @@
       productByCode.clear();
       state.products = (data.products || []).map((p) => {
         const descNorm = normalizeSearch(p.d || "");
-        const searchBlob = normalizeSearch(`${p.d} ${p.cat}`);
+        const searchBlob = normalizeSearch(`${p.d} ${p.cat} ${p.sub || ""}`);
         const enriched = {
           ...p,
           _descNorm: descNorm,
           _search: searchBlob,
-          _tokens: tokenizeText(`${p.d} ${p.cat}`),
+          _tokens: tokenizeText(`${p.d} ${p.cat} ${p.sub || ""}`),
           _src: p.src || "none",
         };
         productByCode.set(p.c, enriched);
@@ -555,12 +558,18 @@
 
   function renderCategories() {
     const counts = new Map();
+    const subCountsByCat = new Map();
     const base = state.inStockOnly
       ? state.products.filter((p) => p.s > 0)
       : state.products;
 
     for (const p of base) {
       counts.set(p.cat, (counts.get(p.cat) || 0) + 1);
+      if (p.sub) {
+        if (!subCountsByCat.has(p.cat)) subCountsByCat.set(p.cat, new Map());
+        const sm = subCountsByCat.get(p.cat);
+        sm.set(p.sub, (sm.get(p.sub) || 0) + 1);
+      }
     }
 
     const sortedCats = Array.from(counts.entries()).sort((a, b) => {
@@ -578,15 +587,65 @@
         const active = state.category === cat ? " active" : "";
         const label = cat === "Todas" ? "Todos los productos" : cat;
         const icon = CATEGORY_ICONS[cat] || CATEGORY_ICONS.default;
+
+        let subHtml = "";
+        if (cat !== "Todas" && state.category === cat && subCountsByCat.has(cat)) {
+          const subs = Array.from(subCountsByCat.get(cat).entries()).sort((a, b) => b[1] - a[1]);
+          if (subs.length > 1) {
+            const subItems = [["Todas", count], ...subs];
+            subHtml = `<div class="sidebar-sub-list">${subItems
+              .map(([subName, subCnt]) => {
+                const subAct = state.subcategory === subName ? " active" : "";
+                const subLabel = subName === "Todas" ? "Todas las sublíneas" : subName;
+                return `
+                  <button type="button" class="sidebar-sub-item${subAct}" data-subcategory="${escapeHtml(subName)}">
+                    <span>${escapeHtml(subLabel)}</span>
+                    <span class="sidebar-sub-count">${subCnt.toLocaleString("es-VE")}</span>
+                  </button>
+                `;
+              })
+              .join("")}</div>`;
+          }
+        }
+
         return `
           <button type="button" class="sidebar-cat-item${active}" data-category="${escapeHtml(cat)}">
             <span class="sidebar-cat-icon" aria-hidden="true">${icon}</span>
             <span class="sidebar-cat-label">${escapeHtml(label)}</span>
             <span class="sidebar-cat-count">${count.toLocaleString("es-VE")}</span>
           </button>
+          ${subHtml}
         `;
       })
       .join("");
+
+    // Barra horizontal de sublíneas sobre la grilla (escritorio y móvil)
+    if (els.subcategoriesBar) {
+      if (state.category !== "Todas" && subCountsByCat.has(state.category)) {
+        const subs = Array.from(subCountsByCat.get(state.category).entries()).sort((a, b) => b[1] - a[1]);
+        if (subs.length > 1) {
+          const totalInCat = counts.get(state.category) || 0;
+          const pills = [["Todas", totalInCat], ...subs];
+          els.subcategoriesBar.innerHTML = pills
+            .map(([subName, subCnt]) => {
+              const act = state.subcategory === subName ? " active" : "";
+              const lbl = subName === "Todas" ? `Todas en ${state.category}` : subName;
+              return `
+                <button type="button" class="sub-pill${act}" data-subcategory="${escapeHtml(subName)}">
+                  <span>${escapeHtml(lbl)}</span>
+                  <span class="sub-pill-count">${subCnt.toLocaleString("es-VE")}</span>
+                </button>
+              `;
+            })
+            .join("");
+          els.subcategoriesBar.classList.remove("hidden");
+        } else {
+          els.subcategoriesBar.classList.add("hidden");
+        }
+      } else {
+        els.subcategoriesBar.classList.add("hidden");
+      }
+    }
 
     if (els.mobileCatStrip) {
       els.mobileCatStrip.innerHTML = items
@@ -635,6 +694,7 @@
       if (state.inStockOnly && !(p.s > 0)) continue;
       if (state.withImageOnly && !p.img) continue;
       if (state.category !== "Todas" && p.cat !== state.category) continue;
+      if (state.subcategory !== "Todas" && p.sub !== state.subcategory) continue;
       if (state.imageSource !== "all" && p._src !== state.imageSource) continue;
 
       if (expandedTerms.length > 0) {
@@ -914,7 +974,7 @@
         </div>
         <div class="card-body">
           <div class="list-info">
-            <div class="card-cat">${escapeHtml(p.cat)}</div>
+            <div class="card-cat">${escapeHtml(p.cat)}${p.sub ? ` · ${escapeHtml(p.sub)}` : ""}</div>
             <h3 class="card-title" data-action="open-modal" data-code="${escapeHtml(p.c)}" title="${escapeHtml(p.d)}">
               ${escapeHtml(p.d)}
             </h3>
@@ -1015,6 +1075,9 @@
     els.modalModel.textContent = p.m || "—";
     els.modalCode.textContent = p.c || "—";
     els.modalCategory.textContent = p.cat || "—";
+    if (els.modalSubcategory) {
+      els.modalSubcategory.textContent = p.sub || "—";
+    }
     els.modalSource.textContent = srcLabel;
 
     if (p.url) {
@@ -1284,15 +1347,34 @@
     els.sidebarCloseBtn?.addEventListener("click", closeMobileSidebar);
     els.sidebarBackdrop?.addEventListener("click", closeMobileSidebar);
 
-    // Categorías en barra lateral
+    // Categorías y sublíneas en barra lateral
     els.categoriesList.addEventListener("click", (e) => {
+      const subBtn = e.target.closest(".sidebar-sub-item");
+      if (subBtn) {
+        state.subcategory = subBtn.getAttribute("data-subcategory") || "Todas";
+        renderCategories();
+        applyFilters(true);
+        closeMobileSidebar();
+        window.scrollTo({ top: 0, behavior: "smooth" });
+        return;
+      }
       const btn = e.target.closest(".sidebar-cat-item");
       if (!btn) return;
       state.category = btn.getAttribute("data-category") || "Todas";
+      state.subcategory = "Todas";
       renderCategories();
       applyFilters(true);
-      closeMobileSidebar();
+      if (state.category === "Todas") closeMobileSidebar();
       window.scrollTo({ top: 0, behavior: "smooth" });
+    });
+
+    // Barra horizontal de sublíneas sobre la grilla
+    els.subcategoriesBar?.addEventListener("click", (e) => {
+      const btn = e.target.closest(".sub-pill");
+      if (!btn) return;
+      state.subcategory = btn.getAttribute("data-subcategory") || "Todas";
+      renderCategories();
+      applyFilters(true);
     });
 
     // Categorías rápidas en barra fija móvil
@@ -1300,6 +1382,7 @@
       const btn = e.target.closest(".mobile-cat-pill");
       if (!btn) return;
       state.category = btn.getAttribute("data-category") || "Todas";
+      state.subcategory = "Todas";
       renderCategories();
       applyFilters(true);
       window.scrollTo({ top: 0, behavior: "smooth" });
@@ -1346,6 +1429,7 @@
     els.resetFiltersBtn.addEventListener("click", () => {
       state.query = "";
       state.category = "Todas";
+      state.subcategory = "Todas";
       state.inStockOnly = false;
       state.withImageOnly = false;
       state.imageSource = "all";

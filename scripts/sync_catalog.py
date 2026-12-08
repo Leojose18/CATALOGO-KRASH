@@ -26,7 +26,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from PIL import Image
 
-from categorizer import classify_product
+from categorizer import classify_product, classify_subcategory
 
 Image.MAX_IMAGE_PIXELS = None
 
@@ -351,6 +351,7 @@ def main():
             "precio": precio,
             "stock": stock,
             "category": category,
+            "sub": classify_subcategory(category, codigo, desc),
             "drive_hit": drive_hit,
             "web_url": web_url,
         })
@@ -485,6 +486,7 @@ def main():
             "p": item["precio"],
             "s": item["stock"],
             "cat": item["category"],
+            "sub": item["sub"],
         }
         if img:
             entry["img"] = img

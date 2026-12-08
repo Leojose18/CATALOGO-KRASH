@@ -19,7 +19,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timezone
 from pathlib import Path
 
-from categorizer import classify_product
+from categorizer import classify_product, classify_subcategory
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DATA_DIR = REPO_ROOT / "data"
@@ -140,13 +140,15 @@ def main() -> int:
         if not existing_img and nmod and len(nmod) >= 4:
             new_models_to_lookup.add(nmod)
 
+        cat = classify_product(codigo, desc)
         parsed.append({
             "c": codigo,
             "d": desc,
             "m": modelo,
             "p": precio,
             "s": stock,
-            "cat": classify_product(codigo, desc),
+            "cat": cat,
+            "sub": classify_subcategory(cat, codigo, desc),
             "nmod": nmod,
             "img_meta": existing_img,
         })
@@ -206,6 +208,7 @@ def main() -> int:
             "p": item["p"],
             "s": item["s"],
             "cat": item["cat"],
+            "sub": item["sub"],
         }
         src = "none"
         if meta and meta.get("img"):

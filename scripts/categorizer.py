@@ -280,3 +280,141 @@ def classify_product(codigo: str, descripcion: str) -> str:
         return SUBPREFIX_FALLBACK[code[:3]]
 
     return "Hogar y Decoración"
+
+
+# ==========================================================================
+# Clasificador de Sublíneas / Subcategorías por Categoría Principal
+# ==========================================================================
+
+SUBCATEGORY_RULES = {
+    "Línea blanca": [
+        ("Aires Acondicionados", re.compile(r"\b(A/A|AIRE ACONDICIONADO|SPLIT|FAN COIL|PISO TECHO|CASSETTE|BTU)\b")),
+        ("Neveras y Refrigeradores", re.compile(r"\b(NEVERA|REFRIGERADOR)\b")),
+        ("Congeladores y Enfriadores", re.compile(r"\b(CONGELADOR|FREEZER|ENFRIADOR)\b")),
+        ("Lavadoras y Secadoras", re.compile(r"\b(LAVADORA|SECADORA|LAVASECADORA|CENTRO DE LAVADO|LAVAVAJILLAS)\b")),
+        ("Dispensadores y Hielo", re.compile(r"\b(DISPENSADOR|BEBEDERO|HIELO)\b")),
+        ("Vinotecas y Otros", re.compile(r"\b(VINOTECA|CAVA)\b")),
+    ],
+    "Video": [
+        ("Televisores Smart TV", re.compile(r"\b(LED|QLED|OLED|UHD|TELEVISOR|SMART TV|GOOGLE TV|ANDROID TV)\b")),
+        ("Bases y Soportes de TV", re.compile(r"\b(BASE|BASES|SOPORTE)\b")),
+        ("Proyectores y Streaming", re.compile(r"\b(PROYECTOR|TV BOX|CHROMECAST|FIRE TV|ROKU|DECODIFICADOR|ANTENA|HDMI|CONTROL REMOTO)\b")),
+    ],
+    "Audio": [
+        ("Audífonos y Auriculares", re.compile(r"\b(AUDIFONO|AUDIFONOS|AURICULAR|AIRPODS|EARBUDS|HEADSET|TWS)\b")),
+        ("Barras de Sonido", re.compile(r"\b(BARRA DE SONIDO|SOUNDBAR)\b")),
+        ("Audio para Auto", re.compile(r"\b(PARA CARRO|P/ AUTO|DE AUTO|AMPLIFICADOR|SUBWOOFER|TWEETER|PIONEER)\b")),
+        ("Radios y Micrófonos", re.compile(r"\b(RADIO|MICROFONO|MEGAFONO|KARAOKE)\b")),
+        ("Bocinas y Cornetas", re.compile(r"\b(BOCINA|BOCINAS|CORNETA|PARLANTE|ALTAVOZ|SPEAKER|EQUIPO)\b")),
+    ],
+    "Tecnología": [
+        ("Cargadores y Tacos", re.compile(r"\b(CARGADOR|TACO|CUBO|MAGSAFE)\b")),
+        ("Cables USB y Datos", re.compile(r"\b(CABLE)\b")),
+        ("Cámaras de Seguridad", re.compile(r"\b(CAMARA|TAPO|EZVIZ|CCTV|DVR|NVR|WEBCAM)\b")),
+        ("Redes y Wi-Fi", re.compile(r"\b(ROUTER|MODEM|REPETIDOR|EXTENSOR|SWITCH|ACCESS POINT|ADAPTADOR USB|ADAPTADOR WI-?FI|TARJETA DE RED)\b")),
+        ("Laptops y Tablets", re.compile(r"\b(LAPTOP|NOTEBOOK|COMPUTADOR|ALL IN ONE|DESKTOP|MINI PC|TABLET|IPAD|MONITOR)\b")),
+        ("Power Banks y Baterías", re.compile(r"\b(POWER BANK|POWERBANK|BATERIA|UPS)\b")),
+        ("Estabilizadores y Soportes", re.compile(r"\b(ESTABILIZADOR|GIMBAL|TRIPODE|BASE DE CARRO|BASE DE MOTOCICLETA|SOPORTE|SELFIE|ARO DE LUZ)\b")),
+        ("Smartwatches y Wearables", re.compile(r"\b(RELOJ INTELIGENTE|SMARTWATCH|SMART WATCH|APPLE WATCH|LENTES INTELIGENTES|AIRTAG)\b")),
+        ("Impresoras y Escáneres", re.compile(r"\b(IMPRESORA|MULTIFUNCIONAL|ESCANER|TINTA|CARTUCHO)\b")),
+        ("Almacenamiento y Periféricos", re.compile(r"\b(MEMORIA|MICRO SD|PENDRIVE|FLASH|SSD|DISCO|TECLADO|MOUSE|RATON|HUB|GAMING|PLAYSTATION|XBOX|NINTENDO|CONSOLA)\b")),
+        ("Forros y Accesorios", re.compile(r"\b(FORRO|ESTUCHE|VIDRIO|PROTECTOR|LLAVERO)\b")),
+    ],
+    "Telefonía": [
+        ("Apple iPhone", re.compile(r"\b(IPHONE|APPLE)\b")),
+        ("Samsung Galaxy", re.compile(r"\b(SAMSUNG|SAM |SAMS |GALAXY)\b")),
+        ("Xiaomi Redmi", re.compile(r"\b(XIAOMI|REDMI|POCO)\b")),
+        ("Honor", re.compile(r"\b(HONOR)\b")),
+        ("Infinix", re.compile(r"\b(INFINIX)\b")),
+        ("Motorola", re.compile(r"\b(MOTO |MOTOROLA)\b")),
+        ("Tecno y Otros", re.compile(r"\b(TECNO|YEZZ|NOKIA|REALME|OPPO|ZTE|TCL)\b")),
+    ],
+    "Cocinas": [
+        ("Cocinas a Gas y Eléctricas", re.compile(r"\b(COCINA|ESTUFA)\b")),
+        ("Topes de Empotrar", re.compile(r"\b(TOPE)\b")),
+        ("Fregaderos", re.compile(r"\b(FREGADERO|LAVA COPAS|ESCURRIDOR)\b")),
+        ("Griferías de Cocina", re.compile(r"\b(GRIFO|GRIFERIA)\b")),
+        ("Campanas y Extractores", re.compile(r"\b(CAMPANA|EXTRACTOR|EXTRATOR)\b")),
+        ("Hornos Empotrables", re.compile(r"\b(HORNO|GAVETA CALENTADOR)\b")),
+    ],
+    "Línea Hogar": [
+        ("Licuadoras y Batidoras", re.compile(r"\b(LICUADORA|BATIDORA|PROCESADOR|PICATODO|EXTRACTOR DE JUGO|EXPRIMIDOR)\b")),
+        ("Cafeteras y Teteras", re.compile(r"\b(CAFETERA|TETERA|HERVIDOR|ESPUMADOR|COLADOR)\b")),
+        ("Freidoras y Hornos", re.compile(r"\b(FREIDORA|AIR FRYER|MICROONDAS|HORNO|TOSTADORA|SANDWICHERA|WAFLERA|ASADOR|PARRILLERA)\b")),
+        ("Planchas y Vaporizadores", re.compile(r"\b(PLANCHA DE VAPOR|PLANCHA SECA|PLANCHA DE ROPA|VAPORIZADOR|PLANCHA )\b")),
+        ("Aspiradoras y Limpieza", re.compile(r"\b(ASPIRADORA|LIMPIADOR|MAQUINA DE COSER)\b")),
+        ("Ventiladores y Climatización", re.compile(r"\b(VENTILADOR|ABANICO|CIRCULADOR|ENFRIADOR DE AIRE|HUMIDIFICADOR|DESHUMIDIFICADOR|CALENTADOR DE AGUA|DUCHA ELECTRICA)\b")),
+        ("Cuidado Personal", re.compile(r"\b(SECADOR|PLANCHA DE CABELLO|RIZADOR|CEPILLO SECADOR|CEPILLO ALISADOR|AFEITADORA|BARBERA|CORTADORA DE CABELLO|RECORTADORA|TRIMMER|DEPILADORA|BALANZA|PESO|MASAJEADOR|TENSIOMETRO|NEBULIZADOR)\b")),
+        ("Ollas y Baterías", re.compile(r"\b(OLLA|OLLAS|SARTEN|CALDERO|BATERIA DE COCINA|ARROCERA|MULTICOOKER|BUDARE|WOK)\b")),
+    ],
+    "Ferretería": [
+        ("Herramientas Eléctricas", re.compile(r"\b(TALADRO|ROTOMARTILLO|ESMERIL|AMOLADORA|SIERRA|CALADORA|LIJADORA|DESTORNILLADOR INALAMBRICO|ATORNILLADOR|LLAVE DE IMPACTO|SOLDADOR|CAUTIN|PISTOLA DE CALOR|PISTOLA DE PINTAR|MOTOSIERRA|DESMALEZADORA|SOPLADORA|PLANTA ELECTRICA|GENERADOR|ESTACION DE BATERIA|BATERRY PACK)\b")),
+        ("Hidrojets y Compresores", re.compile(r"\b(HIDROJET|HIDROLAVADORA|COMPRESOR|BOMBA|BOMPA|MOTOBOMBA)\b")),
+        ("Protectores y Electricidad", re.compile(r"\b(PROTECTOR|REGLETA|EXTENSION|TOMACORRIENTE|INTERRUPTOR|BREAKER|BOMBILLO|REFLECTOR|CINTA AISLANTE)\b")),
+        ("Baterías y Pilas", re.compile(r"\b(BATERIA|BATERIAS|PILAS|CARGADOR DE BATERIA)\b")),
+        ("Lubricantes y Automotriz", re.compile(r"\b(ADITIVO|LUBRICANTE|ACEITE|REFRIGERANTE|LIGA DE FRENO|LIMPIA INYECTOR|GATO HIDRAULICO)\b")),
+        ("Seguridad y Cajas Fuertes", re.compile(r"\b(CAJA FUERTE|CAJA D/SEGURIDAD|CANDADO|CERRADURA)\b")),
+        ("Herramientas Manuales", re.compile(r"\b(ALICATE|DESTORNILLADOR|MARTILLO|LLAVE|DADOS|RACHET|BROCA|DISCO|SERRUCHO|NIVEL|CINTA METRICA|ESPATULA|CEPILLO|BOLSO DE HERRAMIENTAS|CAJA DE HERRAMIENTAS|PINZA|ESCALERA)\b")),
+    ],
+    "Bodegón": [
+        ("Licores y Destilados", re.compile(r"\b(RON|WHISKY|WHISKEY|VODKA|GINEBRA|GIN|TEQUILA|LICOR|ANIS|BRANDY|COGNAC|AGUARDIENTE|SANTA TERESA|CACIQUE|PAMPERO|DIPLOMATICO|BUCHANAN|OLD PARR|JOHNNIE|CHIVAS|GORDONS|SMIRNOFF|ABSOLUT)\b")),
+        ("Vinos y Espumantes", re.compile(r"\b(VINO|CHAMPAGNE|ESPUMANTE|PROSECCO|SANGRIA|LAMBRUSCO|MERLOT|CABERNET|CHARDONNAY|SAUVIGNON)\b")),
+        ("Cervezas", re.compile(r"\b(CERVEZA|CORONITA|CORONA|ZULIA|POLAR|SOLERA|HEINEKEN|STELLA|BUDWEISER|MODELO)\b")),
+        ("Refrescos, Jugos y Aguas", re.compile(r"\b(REFRESCO|GASEOSA|COCA COLA|PEPSI|MALTA|JUGO|NECTAR|YUKERY|AGUA|GATORADE|POWERADE|RED BULL|MONSTER|TE |NESTEA|LIPTON|FRUGY|ENERG)\b")),
+        ("Helados y Lácteos", re.compile(r"\b(HELADO|PALETA|BARQUILLA|TINA|YOGURT|LECHE|QUESO|MANTEQUILLA)\b")),
+        ("Chocolates y Dulces", re.compile(r"\b(CHOCOLATE|CARAMELO|CHICLE|GOMITA|CHUPETA|BOMBOM|PIRULIN|NUTELLA|CREMA DE AVELLANA|DULCE|MENTA|SAVOY|TORONTO|SAMBA|CRICRI|SNICKERS|M&M|FERRERO|KINDER|TRUFAS)\b")),
+        ("Snacks y Galletas", re.compile(r"\b(GALLETA|DORITOS|PRINGLES|PEPITO|CHEETOS|RUFFLES|TOSTITOS|PAPAS|SNACK|MANI|PISTACHO|ALMENDRA|COTUFA|PALOMITA|BELVITA|OREO|CLUB SOCIAL|TARTALETA|PLANTILLA|CEREAL|FLAKES)\b")),
+    ],
+    "Hogar y Decoración": [
+        ("Ropa de Cama y Sábanas", re.compile(r"\b(SABANA|SABANAS|EDREDON|DUVET|COBIJA|FRAZADA|MANTA|COLCHA|CUBRECAMA|FORRO P/CAMA|FORRO DUVET)\b")),
+        ("Almohadas y Cojines", re.compile(r"\b(ALMOHADA|ALMOHADON|COJIN|COJINES|FUNDA)\b")),
+        ("Toallas y Baño", re.compile(r"\b(TOALLA|TOALLAS|BATA DE BAÑO|CORTINA D/BAÑO|P/BAÑO|BAÑO|JABON|LAVAMANOS|CEPILLO DE BAÑO)\b")),
+        ("Cortinas y Alfombras", re.compile(r"\b(CORTINA|CORTINAS|BORLA|RIEL|ALFOMBRA|TAPETE|FELPUDO)\b")),
+        ("Muebles y Sillas", re.compile(r"\b(SILLA|BANCO|TABURETE|SOFA|MUEBLE|POLTRONA|BUTACA|MESA|COMEDOR|ESCRITORIO|ARMARIO|CLOSET|GAVETERO|COMODA|GABINETE|ESTANTE|REPISA|CARRITO|FORRO DE SOFA)\b")),
+        ("Colchones y Camas", re.compile(r"\b(COLCHON|BOX SPRING|CAMA|LITERA)\b")),
+        ("Mesa, Vajilla y Utensilios", re.compile(r"\b(VAJILLA|PLATO|BOWL|TAZA|VASO|COPA|JARRA|TERMO|BOTELLA|LONCHERA|PORTACOMIDA|ENVASE|CONTENEDOR|CUBIERTO|TENEDOR|CUCHARA|CUCHILLO|AFILADOR|ABRELATAS|ABLANDADOR|PELADOR|RALLADOR|ESPATULA|TABLA DE PICAR|FRUTERO|ACEITERA|SALERO|AZUCARERA|CAMINO DE MESA|MANTEL|INDIVIDUAL|LIMPION|PAÑOS P/COCINA|SERVILLETERO|PANERA|TIJERAS)\b")),
+        ("Decoración y Cuadros", re.compile(r"\b(CUADRO|ESPEJO|RELOJ DE PARED|PORTARETRATO|FLORERO|JARRON|MACETA|PLANTA|FLORAL|ADORNO|FIGURA|VELA|PORTAVELA|DIFUSOR|AROMATIZANTE|INCIENSO)\b")),
+        ("Iluminación y Lámparas", re.compile(r"\b(LAMPARA|PLAFON|APLIQUE|LUZ )\b")),
+        ("Organización y Limpieza", re.compile(r"\b(ORGANIZADOR|CESTA|CANASTA|CAJA ORGANIZADORA|ZAPATERA|PERCHERO|GANCHO|BASURERO|PAPELERA|ESCOBA|COLETO|TRAPEADOR|TOBO|BALDE|TENDEDERO|FORRO.*GAVETA)\b")),
+        ("Paneles 3D y Paredes", re.compile(r"\b(PANEL DE PARED|LAMINA DE PIEDRA|PAPEL TAPIZ|VINIL)\b")),
+        ("Navidad y Temporada", re.compile(r"\b(NAVIDAD|NAV\.|ARBOL DE NAV|GUIRNALDA|ESFERA)\b")),
+    ],
+    "Papelería y Oficina": [
+        ("Escritura y Marcadores", re.compile(r"\b(BOLIGRAFO|LAPIZ|LAPICES|MARCADOR|RESALTADOR|CORRECTOR|BORRADOR|SACAPUNTAS)\b")),
+        ("Arte, Pintura y Dibujo", re.compile(r"\b(ACUARELA|TEMPERA|PLASTILINA|CREYON|CRAYON|PINCEL|LIENZO|PINTURA|FOAMI|BLOCK DE DIBUJO|CARTULINA|PAPEL CREPE|PAPEL LUSTRE)\b")),
+        ("Cuadernos y Papel", re.compile(r"\b(CUADERNO|LIBRETA|HOJA|RESMA|POST-?IT|NOTAS|ETIQUETA)\b")),
+        ("Archivo y Oficina", re.compile(r"\b(CARPETA|ARCHIVADOR|ENGRAPADORA|GRAPA|CLIP|GANCHO|CHINCHETA|PERFORADORA|CALCULADORA|PIZARRA|REGLA|COMPAS|ESCUADRA|TRANSPORTADOR|TIJERA)\b")),
+        ("Adhesivos y Manualidades", re.compile(r"\b(PEGA|SILICON|CINTA ADHESIVA|ALMOHADILLA DOBLE FAZ|SELLADOR)\b")),
+    ],
+    "Viaje y Recreación": [
+        ("Maletas y Bolsos", re.compile(r"\b(MALETA|VALIJA|BOLSO|MORRAL|MOCHILA|NECESER|CARTERA|BILLETERA)\b")),
+        ("Bicicletas y Movilidad", re.compile(r"\b(BICICLETA|PATINETA|MONOPATIN|PATINES|TRICICLO|CASCO)\b")),
+        ("Playa, Piscina y Camping", re.compile(r"\b(PISCINA|FLOTADOR|SALVAVIDAS|COLCHONETA|CARPA|CAMPING|PLAYA|COOLER|CAVA TERMICA|SOMBRILLA|PARAGUAS|LENTES NADAR)\b")),
+        ("Juguetes y Deportes", re.compile(r"\b(JUGUETE|JUG\.|MUÑECA|PELOTA|BALON|RAQUETA|RACKETA|DOMINO|AJEDREZ|ROMPECABEZAS|MANCUERNA|YOGA|PESCA)\b")),
+    ],
+}
+
+SUBCATEGORY_DEFAULTS = {
+    "Línea blanca": "Otros Línea blanca",
+    "Video": "Accesorios de Video",
+    "Audio": "Bocinas y Cornetas",
+    "Tecnología": "Otros Tecnología",
+    "Telefonía": "Otros Teléfonos",
+    "Cocinas": "Accesorios de Cocina",
+    "Línea Hogar": "Otros Electrodomésticos",
+    "Ferretería": "Otros Ferretería",
+    "Bodegón": "Despensa y Otros",
+    "Hogar y Decoración": "Decoración y Otros",
+    "Papelería y Oficina": "Otros Papelería",
+    "Viaje y Recreación": "Otros Recreación",
+}
+
+
+def classify_subcategory(category: str, codigo: str, descripcion: str) -> str:
+    desc = _norm_text(descripcion)
+    rules = SUBCATEGORY_RULES.get(category, [])
+    for sub_name, pattern in rules:
+        if pattern.search(desc):
+            return sub_name
+    return SUBCATEGORY_DEFAULTS.get(category, "General")
+
