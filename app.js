@@ -1526,7 +1526,7 @@
     els.quoteWhatsappBtn.addEventListener("click", () => {
       const txt = buildQuoteText();
       if (!txt) return showToast("Tu cotización está vacía");
-      window.open(`https://wa.me/?text=${encodeURIComponent(txt)}`, "_blank", "noopener,noreferrer");
+      window.open(`https://wa.me/584146103460?text=${encodeURIComponent(txt)}`, "_blank", "noopener,noreferrer");
     });
     els.quoteClearBtn.addEventListener("click", () => {
       state.quote = {};
