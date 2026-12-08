@@ -90,21 +90,13 @@ RULES = [
         r"LAVADORA|SECADORA DE ROPA|LAVASECADORA|CENTRO DE LAVADO|LAVAVAJILLAS)\b"
     )),
 
-    # 7. Cocinas (cocinas, topes, hornos empotrables, campanas, fregaderos, grifería cocina, ollas, sartenes, vajillas, utensilios)
+    # 7. Cocinas (EXCLUSIVAMENTE cocinas, topes de empotrar, fregaderos, griferías, campanas extractoras y hornos empotrables)
     ("Cocinas", re.compile(
-        r"\b(COCINA A GAS|COCINA ELECTRICA|COCINA DE INDUCCION|TOPE A GAS|TOPE DE COCINA|"
-        r"TOPE ELECTRICO|TOPE VITROCERAMICA|HORNO EMPOTRABLE|HORNO DE EMPOTRAR|HORNO A GAS|"
-        r"CAMPANA EXTRACTORA|CAMPANA DE COCINA|CAMPANA CHIMENEA|CAMPANA TIPO|"
-        r"FREGADERO|LAVA COPAS|ESCURRIDOR DE PLATO|GRIFERIA|GRIFO|"
-        r"OLLA|OLLAS|SARTEN|SARTENES|CALDERO|BATERIA DE COCINA|JGO D/OLLAS|JUEGO DE OLLAS|"
-        r"BUDARE|PLANCHA ASADORA|WOK|PAELLERA|MOLDE P/HORNEAR|BANDEJA DE HORNO|"
-        r"CUCHILLO|CUCHILLOS|AFILADOR|ABRELATAS|ABLANDADOR|PELADOR|RALLADOR|COLADOR|"
-        r"ESPATULA|CUCHARON|PINZA DE COCINA|TABLA DE PICAR|RODILLO|EXPRIMIDOR MANUAL|"
-        r"VAJILLA|PLATO|PLATOS|BOWL|TAZA|TAZAS|VASO|VASOS|COPA|COPAS|JARRA|TERMO|"
-        r"BOTELLA DE AGUA|LONCHERA|PORTACOMIDA|ENVASE|CONTENEDOR DE ALIMENTOS|"
-        r"CUBIERTO|CUBIERTOS|TENEDOR|CUCHARA|AZUCARERA|SALERO|ACEITERA|ESPECIERO|"
-        r"SERVILLETERO|PANERA|FRUTERO|MANTEQUILLERA|ENSALADERA|MANTEL INDIVIDUAL|"
-        r"PAPEL PARA COCINA|ALMOHADILLA DE SILICON PARA AIR)\b"
+        r"\b(COCINA A GAS|COCINA ELECTRICA|COCINA DE INDUCCION|COCINA D/PISO|COCINA DE PISO|COCINA \d|COCINA \d{2}|"
+        r"TOPE A GAS|TOPE DE COCINA|TOPE ELECTRICO|TOPE VITROCERAMICA|TOPE DE INDUCCION|TOPE EMPOTR|TOPE \d|"
+        r"HORNO EMPOTRABLE|HORNO DE EMPOTRAR|HORNO A GAS|HORNO ELECTRICO EMPOTR|HORNO EMPOTR|"
+        r"CAMPANA EXTRACTORA|CAMPANA DE COCINA|CAMPANA CHIMENEA|CAMPANA TIPO|CAMPANA \d|"
+        r"FREGADERO|LAVA COPAS|GRIFERIA|GRIFO)\b"
     )),
 
     # 8. Ferretería (herramientas, hidrojets, bombas, estaciones de energía, lubricantes/aditivos, protectores voltaje, electricidad, cajas fuertes)
@@ -195,12 +187,12 @@ SUBPREFIX_FALLBACK = {
     "EMS": "Tecnología",
     "BLA": "Línea blanca",
     "COC": "Cocinas",
-    "HOGOLL": "Cocinas",
-    "HOGSAR": "Cocinas",
-    "LENUTE": "Cocinas",
-    "LENVAJ": "Cocinas",
-    "LENVAS": "Cocinas",
-    "NACAHO": "Cocinas",
+    "HOGOLL": "Línea Hogar",
+    "HOGSAR": "Línea Hogar",
+    "LENUTE": "Hogar y Decoración",
+    "LENVAJ": "Hogar y Decoración",
+    "LENVAS": "Hogar y Decoración",
+    "NACAHO": "Hogar y Decoración",
     "FER": "Ferretería",
     "EMP": "Ferretería",
     "HOGHEE": "Ferretería",
@@ -231,7 +223,7 @@ def classify_product(codigo: str, descripcion: str) -> str:
     # 2. Reglas especiales de alta prioridad para evitar colisiones entre categorías
     if "AIR FRIYER" in desc or "AIR FRYER" in desc:
         if "ALMOHADILLA" in desc or "MOLDE" in desc or "PAPEL" in desc:
-            return "Cocinas"
+            return "Hogar y Decoración"
         return "Línea Hogar"
 
     if "EXTRACTOR DE JUGO" in desc or "CAFETERA" in desc:
@@ -243,7 +235,10 @@ def classify_product(codigo: str, descripcion: str) -> str:
     if "CARGADOR" in desc and any(k in desc for k in ("INGCO", "20V", "12V", "TALADRO", "P20S", "BATERIA DE AUTO", "ARRANCADOR")):
         return "Ferretería"
 
-    if "BATERIA DE COCINA" in desc or "GRIFO" in desc or "GRIFERIA" in desc or "FREGADERO" in desc:
+    if "BATERIA DE COCINA" in desc:
+        return "Línea Hogar"
+
+    if "GRIFO" in desc or "GRIFERIA" in desc or "FREGADERO" in desc:
         if not code.startswith("ACTEXH"):
             return "Cocinas"
 
