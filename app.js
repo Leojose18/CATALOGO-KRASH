@@ -341,19 +341,26 @@
   function scoreProductForQuery(p, expandedTerms, fullQueryNorm) {
     let totalScore = 0;
 
-    // Bonus si la frase completa aparece tal cual en la descripción/marca
-    if (fullQueryNorm.length >= 3 && p._descNorm.includes(fullQueryNorm)) {
-      totalScore += 80;
+    // Bonus por coincidencia de modelo o frase exacta en descripción/marca
+    if (fullQueryNorm.length >= 3) {
+      if (p._modelNorm && p._modelNorm === fullQueryNorm) {
+        totalScore += 140;
+      } else if (p._modelNorm && p._modelNorm.includes(fullQueryNorm)) {
+        totalScore += 85;
+      }
+      if (p._descNorm.includes(fullQueryNorm)) {
+        totalScore += 80;
+      }
     }
 
     for (let i = 0; i < expandedTerms.length; i++) {
       const et = expandedTerms[i];
       let termScore = 0;
 
-      // 1. Coincidencia exacta o subcadena directa en descripción y marca
+      // 1. Coincidencia exacta o subcadena directa en descripción, marca o modelo
       for (const ex of et.exact) {
         if (p._search.includes(ex)) {
-          termScore = Math.max(termScore, p._descNorm.includes(ex) ? 55 : 40);
+          termScore = Math.max(termScore, p._descNorm.includes(ex) ? 55 : 45);
           break;
         }
       }
@@ -481,10 +488,12 @@
       productByCode.clear();
       state.products = (data.products || []).map((p) => {
         const descNorm = normalizeSearch(p.d || "");
-        const searchBlob = normalizeSearch(`${p.d} ${p.cat} ${p.sub || ""}`);
+        const modelNorm = normalizeSearch(p.m || "");
+        const searchBlob = normalizeSearch(`${p.d} ${p.m || ""} ${p.cat} ${p.sub || ""}`);
         const enriched = {
           ...p,
           _descNorm: descNorm,
+          _modelNorm: modelNorm,
           _search: searchBlob,
           _tokens: tokenizeText(`${p.d} ${p.cat} ${p.sub || ""}`),
           _src: p.src || "none",
@@ -797,7 +806,7 @@
 
     // Autocompletar palabra actual por prefijo desde vocabulario real
     if (lastTerm.length >= 2) {
-      for (let i = 0; i < vocabList.length && chipMap.size < 4; i++) {
+      for (let i = 0; i < vocabList.length && chipMap.size < 5; i++) {
         const w = vocabList[i].word;
         if (w.startsWith(lastTerm) && w !== lastTerm) {
           const full = prefixTerms ? `${prefixTerms} ${w}` : w;
@@ -811,20 +820,19 @@
     if (lastExp?.bestCorrection && lastExp.bestCorrection !== lastTerm) {
       const corrected = prefixTerms ? `${prefixTerms} ${lastExp.bestCorrection}` : lastExp.bestCorrection;
       if (!chipMap.has(corrected)) {
-        chipMap.set(corrected, { label: corrected, hint: "corrección" });
+        chipMap.set(corrected, { label: corrected, hint: "" });
       }
     }
 
-    // Sinónimos relevantes (hasta 2)
+    // Relacionados silenciosos (sin mostrar la etiqueta "sinónimo")
     if (lastExp?.synonyms?.size > 0) {
       let addedSyn = 0;
       for (const syn of lastExp.synonyms) {
         if (addedSyn >= 2 || chipMap.size >= 6) break;
-        // Solo sugerir sinónimos que existan en el catálogo
         if (vocabList.some((v) => v.word === syn)) {
           const full = prefixTerms ? `${prefixTerms} ${syn}` : syn;
           if (!chipMap.has(full)) {
-            chipMap.set(full, { label: full, hint: "sinónimo" });
+            chipMap.set(full, { label: full, hint: "" });
             addedSyn++;
           }
         }
@@ -1306,7 +1314,13 @@
         return;
       }
       const items = els.searchSuggestions.querySelectorAll(".sug-item, .sug-footer");
-      if (e.key === "ArrowDown") {
+      if (e.key === "Tab") {
+        const firstChip = els.searchSuggestions.querySelector(".sug-chip");
+        if (firstChip) {
+          e.preventDefault();
+          firstChip.click();
+        }
+      } else if (e.key === "ArrowDown") {
         e.preventDefault();
         state.sugIndex = (state.sugIndex + 1) % Math.max(1, items.length);
         updateSugHighlight();
