@@ -116,6 +116,7 @@
 
   // Referencias DOM
   const els = {
+    brandHome: document.getElementById("brand-home"),
     lastUpdated: document.getElementById("last-updated-label"),
     searchInput: document.getElementById("search-input"),
     searchClear: document.getElementById("search-clear"),
@@ -1252,6 +1253,35 @@
      ======================================================================== */
 
   function bindEvents() {
+    // Clic en el logo de Krash Depot: regresar a la vista principal general sin filtros
+    els.brandHome?.addEventListener("click", (e) => {
+      e.preventDefault();
+      state.query = "";
+      state.category = "Todas";
+      state.subcategory = "Todas";
+      state.expandedCategory = null;
+      state.inStockOnly = true;
+      state.withImageOnly = false;
+      state.imageSource = "all";
+      state.sort = "featured";
+
+      els.searchInput.value = "";
+      els.searchClear.classList.add("hidden");
+      els.filterInStock.checked = true;
+      els.filterWithImg.checked = false;
+      els.filterSource.value = "all";
+      els.sortSelect.value = "featured";
+
+      closeSearchSuggestions();
+      closeMobileSidebar();
+      if (!els.modal.classList.contains("hidden")) closeModal();
+      if (!els.quoteDrawer.classList.contains("hidden")) closeQuoteDrawer();
+
+      renderCategories();
+      applyFilters(true);
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    });
+
     // Búsqueda predictiva con autocompletado y debounce suave
     els.searchInput.addEventListener("input", () => {
       const val = els.searchInput.value;
