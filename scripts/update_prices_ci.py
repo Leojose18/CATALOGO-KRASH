@@ -1,0 +1,279 @@
+#!/usr/bin/env python3
+"""
+Actualizador rápido de precios y stock para GitHub Actions (cada 5 minutos).
+
+- Descarga PRECIOS_ACTUALIZADOS_KRASH.csv directamente desde el enlace público de Google Drive.
+- Conserva todas las imágenes ya resueltas (Google Drive locales en assets/products/,
+  respaldo krash-depot.com e imágenes verificadas de Internet).
+- Para artículos nuevos sin imagen, busca automáticamente en https://www.krash-depot.com/sitemap.xml.
+- Solo sobrescribe data/catalog.json si hubo cambios reales en artículos, precios, stock o imágenes.
+"""
+
+import csv
+import io
+import json
+import re
+import sys
+import urllib.request
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from datetime import datetime, timezone
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+DATA_DIR = REPO_ROOT / "data"
+CATALOG_JSON = DATA_DIR / "catalog.json"
+
+CSV_FILE_ID = "1nxitwE3crrP7XPcf4qvWBzlCPawWOunb"
+CSV_PUBLIC_URL = f"https://drive.google.com/uc?export=download&id={CSV_FILE_ID}"
+DRIVE_IMAGES_FOLDER_ID = "1LeZ4u9NxIk5S_D5TlALZ3NUVqTuZZ4La"
+KRASH_SITEMAP_URL = "https://www.krash-depot.com/sitemap.xml"
+
+CATEGORY_MAP = {
+    "BLA": "Línea Blanca",
+    "HOG": "Hogar y Electrodomésticos",
+    "COC": "Cocina",
+    "VID": "Video y TV",
+    "SON": "Audio y Sonido",
+    "TEL": "Telefonía y Accesorios",
+    "COM": "Computación",
+    "GAM": "Gaming",
+    "MUE": "Muebles",
+    "LEN": "Lencería y Decoración",
+    "BOD": "Bodegón",
+    "FER": "Ferretería",
+    "CAR": "Automotriz",
+    "NAC": "Nacionales y Varios",
+    "EMA": "Empaques y Suministros",
+    "EMR": "Empaques y Suministros",
+    "EMP": "Empaques y Suministros",
+    "EMS": "Empaques y Suministros",
+    "CON": "Consumibles",
+    "ACT": "Activos y Otros",
+}
+
+
+def norm(text: str) -> str:
+    return re.sub(r"[^A-Z0-9]", "", (text or "").upper())
+
+
+def parse_float(val: str) -> float:
+    try:
+        return round(float((val or "0").strip().replace(",", ".")), 2)
+    except ValueError:
+        return 0.0
+
+
+def download_csv() -> list[dict]:
+    req = urllib.request.Request(
+        CSV_PUBLIC_URL,
+        headers={"User-Agent": "Mozilla/5.0 (compatible; KrashCatalogAutoSync/1.0)"},
+    )
+    raw = urllib.request.urlopen(req, timeout=30).read()
+    try:
+        text = raw.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        text = raw.decode("cp1252", errors="replace")
+
+    first_line = text.splitlines()[0] if text else ""
+    if "CODIGO" not in first_line.upper() or ";" not in first_line:
+        raise RuntimeError(f"Respuesta inesperada al descargar CSV (primera línea: {first_line[:120]!r})")
+
+    return list(csv.DictReader(io.StringIO(text), delimiter=";"))
+
+
+def fetch_krash_sitemap_index() -> tuple[dict, list]:
+    try:
+        req = urllib.request.Request(
+            KRASH_SITEMAP_URL,
+            headers={"User-Agent": "Mozilla/5.0 (compatible; KrashCatalogAutoSync/1.0)"},
+        )
+        xml = urllib.request.urlopen(req, timeout=20).read().decode("utf-8", errors="replace")
+        urls = re.findall(r"<loc>(https://www\.krash-depot\.com/products/[^<]+)</loc>", xml)
+        by_last = {}
+        slugs = []
+        for u in urls:
+            slug = u.rsplit("/", 1)[-1]
+            nslug = norm(slug)
+            last_seg = norm(slug.rsplit("-", 1)[-1])
+            slugs.append((u, nslug))
+            if len(last_seg) >= 4 and last_seg not in by_last:
+                by_last[last_seg] = u
+        return by_last, slugs
+    except Exception as exc:
+        print(f"[WARN] No se pudo consultar sitemap de krash-depot.com: {exc}", file=sys.stderr)
+        return {}, []
+
+
+def scrape_og_images(url: str) -> list[str]:
+    try:
+        req = urllib.request.Request(
+            url,
+            headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"},
+        )
+        html = urllib.request.urlopen(req, timeout=12).read().decode("utf-8", errors="replace")
+        imgs = []
+        seen = set()
+        for m in re.finditer(r'<meta[^>]+property=["\']og:image["\'][^>]+content=["\']([^"\']+)["\']', html, re.I):
+            u = m.group(1).strip()
+            if u and u not in seen and "logo" not in u.lower():
+                seen.add(u)
+                imgs.append(u)
+        return imgs
+    except Exception:
+        return []
+
+
+def main() -> int:
+    prev_data = {}
+    prev_products = []
+    if CATALOG_JSON.exists():
+        prev_data = json.loads(CATALOG_JSON.read_text(encoding="utf-8"))
+        prev_products = prev_data.get("products", [])
+
+    # Preservar imágenes ya resueltas por código y por modelo normalizado
+    img_by_code = {}
+    img_by_model = {}
+    for p in prev_products:
+        if p.get("img"):
+            meta = {k: p[k] for k in ("img", "src", "gal", "url") if k in p}
+            img_by_code[p["c"]] = meta
+            nm = norm(p.get("m", ""))
+            if nm and nm not in img_by_model:
+                img_by_model[nm] = meta
+
+    rows = download_csv()
+    print(f"CSV descargado: {len(rows)} filas.")
+
+    # Identificar artículos nuevos sin imagen previa para consultar krash-depot.com
+    parsed = []
+    new_models_to_lookup = set()
+    for r in rows:
+        codigo = (r.get("CODIGO") or "").strip()
+        desc = re.sub(r"\s+", " ", (r.get("DESCRIPCION") or "").strip())
+        modelo = (r.get("MODELO") or "").strip()
+        precio = parse_float(r.get("PRECIO", "0"))
+        stock = parse_float(r.get("STOCK", "0"))
+        if not codigo and not desc:
+            continue
+
+        nmod = norm(modelo)
+        existing_img = img_by_code.get(codigo) or (img_by_model.get(nmod) if nmod else None)
+        if not existing_img and nmod and len(nmod) >= 4:
+            new_models_to_lookup.add(nmod)
+
+        parsed.append({
+            "c": codigo,
+            "d": desc,
+            "m": modelo,
+            "p": precio,
+            "s": stock,
+            "cat": CATEGORY_MAP.get(codigo[:3].upper(), "Otros"),
+            "nmod": nmod,
+            "img_meta": existing_img,
+        })
+
+    # Solo consultar sitemap si hay artículos nuevos sin imagen previa
+    web_new_imgs = {}
+    if new_models_to_lookup:
+        by_last, slugs = fetch_krash_sitemap_index()
+        matched_urls = {}
+        for nmod in new_models_to_lookup:
+            u = by_last.get(nmod)
+            if not u and len(nmod) >= 6:
+                for cand_u, nslug in slugs:
+                    if nslug.endswith(nmod) or nmod in nslug:
+                        u = cand_u
+                        break
+            if u:
+                matched_urls[nmod] = u
+
+        if matched_urls:
+            print(f"Consultando {len(matched_urls)} productos nuevos en krash-depot.com...")
+            unique_urls = sorted(set(matched_urls.values()))
+            url_imgs = {}
+            with ThreadPoolExecutor(max_workers=10) as ex:
+                futs = {ex.submit(scrape_og_images, u): u for u in unique_urls}
+                for fut in as_completed(futs):
+                    u = futs[fut]
+                    imgs = fut.result()
+                    if imgs:
+                        url_imgs[u] = imgs
+            for nmod, u in matched_urls.items():
+                if u in url_imgs:
+                    imgs = url_imgs[u]
+                    entry = {"img": imgs[0], "src": "web", "url": u}
+                    if len(imgs) > 1:
+                        entry["gal"] = imgs[1:5]
+                    web_new_imgs[nmod] = entry
+
+    products = []
+    stats = {
+        "total": 0,
+        "inStock": 0,
+        "withDriveImage": 0,
+        "withWebImage": 0,
+        "withInternetImage": 0,
+        "withImage": 0,
+        "inStockWithImage": 0,
+    }
+    cat_counts = {}
+
+    for item in parsed:
+        meta = item["img_meta"] or web_new_imgs.get(item["nmod"])
+        entry = {
+            "c": item["c"],
+            "d": item["d"],
+            "m": item["m"],
+            "p": item["p"],
+            "s": item["s"],
+            "cat": item["cat"],
+        }
+        src = "none"
+        if meta and meta.get("img"):
+            entry.update(meta)
+            src = meta.get("src", "drive")
+
+        stats["total"] += 1
+        if item["s"] > 0:
+            stats["inStock"] += 1
+        if src == "drive":
+            stats["withDriveImage"] += 1
+            stats["withImage"] += 1
+        elif src == "web":
+            stats["withWebImage"] += 1
+            stats["withImage"] += 1
+        elif src == "internet":
+            stats["withInternetImage"] += 1
+            stats["withImage"] += 1
+        if item["s"] > 0 and src != "none":
+            stats["inStockWithImage"] += 1
+
+        cat_counts[item["cat"]] = cat_counts.get(item["cat"], 0) + 1
+        products.append(entry)
+
+    products.sort(key=lambda x: (0 if x["s"] > 0 else 1, 0 if x.get("img") else 1, x["d"]))
+
+    # Verificar si hubo cambios reales respecto al catálogo actual
+    if products == prev_products:
+        print("Sin cambios en precios, stock ni artículos. No se requiere actualizar.")
+        return 0
+
+    catalog = {
+        "meta": {
+            "generatedAt": datetime.now(timezone.utc).isoformat(),
+            "csvSource": f"https://drive.google.com/file/d/{CSV_FILE_ID}/view",
+            "driveFolderSource": f"https://drive.google.com/drive/folders/{DRIVE_IMAGES_FOLDER_ID}",
+            "webFallback": "https://www.krash-depot.com/",
+            "stats": stats,
+            "categories": sorted(cat_counts.keys()),
+        },
+        "products": products,
+    }
+
+    CATALOG_JSON.write_text(json.dumps(catalog, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    print("Catálogo actualizado:", json.dumps(stats, ensure_ascii=False))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

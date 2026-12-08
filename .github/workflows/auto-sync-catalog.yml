@@ -1,0 +1,40 @@
+name: Sincronizar precios del catálogo (cada 5 min)
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: catalog-auto-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repositorio
+        uses: actions/checkout@v4
+
+      - name: Configurar Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Sincronizar CSV desde Google Drive
+        run: python3 scripts/update_prices_ci.py
+
+      - name: Publicar cambios si hubo actualizaciones
+        run: |
+          if git diff --quiet data/catalog.json; then
+            echo "No hubo cambios en data/catalog.json."
+          else
+            git config user.name "Krash Catalog Bot"
+            git config user.email "bot@krash-depot.com"
+            git add data/catalog.json
+            git commit -m "chore(sync): actualizar precios y stock desde Drive"
+            git push
+          fi

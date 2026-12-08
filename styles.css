@@ -283,70 +283,194 @@ select {
 }
 
 /* ==========================================================================
-   Barra de Categorías
+   Layout con Barra Lateral de Categorías (Estilo Krash Depot)
    ========================================================================== */
 
-.categories-bar {
-  background: var(--bg-surface);
-  border-bottom: 1px solid var(--border-subtle);
-  position: sticky;
-  top: 68px;
-  z-index: 30;
+.catalog-layout {
+  display: grid;
+  grid-template-columns: 268px minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
 }
 
-.categories-inner {
-  max-width: var(--container-max);
-  margin: 0 auto;
-  padding: 10px 24px;
+.catalog-content {
+  min-width: 0;
+}
+
+.category-sidebar {
+  position: sticky;
+  top: 84px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  padding: 16px 14px;
+  box-shadow: var(--shadow-xs);
+  max-height: calc(100vh - 104px);
+  display: flex;
+  flex-direction: column;
+}
+
+.sidebar-header {
   display: flex;
   align-items: center;
   gap: 8px;
-  overflow-x: auto;
-  scrollbar-width: none;
+  margin-bottom: 12px;
 }
 
-.categories-inner::-webkit-scrollbar {
-  display: none;
-}
-
-.cat-pill {
-  flex: 0 0 auto;
-  display: inline-flex;
+.sidebar-header-pill {
+  flex: 1;
+  display: flex;
   align-items: center;
-  gap: 6px;
-  height: 34px;
-  padding: 0 14px;
-  border: 1px solid var(--border-subtle);
+  gap: 10px;
+  height: 44px;
+  padding: 0 18px;
   border-radius: var(--radius-pill);
+  background: var(--brand-red);
+  color: #FFFFFF;
+  font-size: 0.96rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  box-shadow: 0 3px 10px rgba(204, 33, 42, 0.24);
+}
+
+.sidebar-header-pill svg {
+  width: 19px;
+  height: 19px;
+  flex-shrink: 0;
+}
+
+.sidebar-close-btn {
+  display: none;
+  width: 36px;
+  height: 36px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 50%;
   background: var(--bg-surface);
   color: var(--ink-secondary);
-  font-size: 0.82rem;
-  font-weight: 600;
+  place-items: center;
   cursor: pointer;
-  transition: all var(--transition);
+  flex-shrink: 0;
 }
 
-.cat-pill:hover {
-  border-color: var(--border-strong);
+.sidebar-close-btn svg {
+  width: 16px;
+  height: 16px;
+}
+
+.sidebar-cat-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.sidebar-cat-list::-webkit-scrollbar {
+  width: 5px;
+}
+
+.sidebar-cat-list::-webkit-scrollbar-thumb {
+  background: rgba(20, 21, 25, 0.14);
+  border-radius: 99px;
+}
+
+.sidebar-cat-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 7px 10px 7px 6px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  background: transparent;
   color: var(--ink-primary);
-  background: var(--bg-page);
-}
-
-.cat-pill.active {
-  background: var(--brand-red);
-  border-color: var(--brand-red);
-  color: #FFFFFF;
-  box-shadow: 0 2px 8px rgba(204, 33, 42, 0.25);
-}
-
-.cat-count {
-  font-size: 0.72rem;
+  font-size: 0.88rem;
   font-weight: 600;
-  opacity: 0.72;
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--transition), border-color var(--transition), color var(--transition);
 }
 
-.cat-pill.active .cat-count {
-  opacity: 0.9;
+.sidebar-cat-item:hover {
+  background: #F8F8FA;
+}
+
+.sidebar-cat-item.active {
+  background: var(--brand-red-soft);
+  border-color: rgba(204, 33, 42, 0.22);
+  color: var(--brand-red-dark);
+}
+
+.sidebar-cat-icon {
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  background: #FCE8EA;
+  color: var(--brand-red);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  transition: background var(--transition), color var(--transition);
+}
+
+.sidebar-cat-icon svg {
+  width: 20px;
+  height: 20px;
+}
+
+.sidebar-cat-item.active .sidebar-cat-icon {
+  background: var(--brand-red);
+  color: #FFFFFF;
+}
+
+.sidebar-cat-label {
+  flex: 1;
+  min-width: 0;
+  line-height: 1.25;
+}
+
+.sidebar-cat-count {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--ink-muted);
+  background: var(--bg-subtle);
+  padding: 2px 7px;
+  border-radius: var(--radius-pill);
+  flex-shrink: 0;
+}
+
+.sidebar-cat-item.active .sidebar-cat-count {
+  background: rgba(204, 33, 42, 0.14);
+  color: var(--brand-red-dark);
+}
+
+.mobile-cats-btn {
+  display: none;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--brand-red);
+  color: #FFFFFF;
+  font-size: 0.83rem;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 2px 8px rgba(204, 33, 42, 0.24);
+}
+
+.mobile-cats-btn svg {
+  width: 16px;
+  height: 16px;
+}
+
+.sidebar-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 55;
+  background: rgba(15, 17, 23, 0.48);
+  backdrop-filter: blur(2px);
 }
 
 /* ==========================================================================
@@ -1486,10 +1610,42 @@ select {
    Responsivo
    ========================================================================== */
 
-@media (max-width: 1120px) {
+@media (max-width: 1340px) {
   .catalog-grid,
   .loading-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 1020px) {
+  .catalog-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .mobile-cats-btn {
+    display: inline-flex;
+  }
+
+  .category-sidebar {
+    position: fixed;
+    top: 0;
+    left: 0;
+    bottom: 0;
+    z-index: 65;
+    width: min(310px, 86vw);
+    max-height: 100vh;
+    border-radius: 0 var(--radius-lg) var(--radius-lg) 0;
+    transform: translateX(-105%);
+    transition: transform 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
+    box-shadow: var(--shadow-lg);
+  }
+
+  .category-sidebar.open {
+    transform: translateX(0);
+  }
+
+  .sidebar-close-btn {
+    display: grid;
   }
 }
 
@@ -1504,14 +1660,6 @@ select {
     grid-column: 1 / -1;
     order: 3;
     max-width: none;
-  }
-
-  .categories-bar {
-    top: 112px;
-  }
-
-  .categories-inner {
-    padding: 8px 16px;
   }
 
   .main-container {

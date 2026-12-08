@@ -2,7 +2,47 @@
   "use strict";
 
   const PAGE_SIZE = 48;
+  const AUTO_REFRESH_MS = 5 * 60 * 1000;
   const QUOTE_STORAGE_KEY = "krash_catalog_quote_v1";
+
+  const CATEGORY_ORDER = [
+    "Línea Blanca",
+    "Video y TV",
+    "Audio y Sonido",
+    "Computación",
+    "Gaming",
+    "Telefonía y Accesorios",
+    "Lencería y Decoración",
+    "Muebles",
+    "Bodegón",
+    "Cocina",
+    "Ferretería",
+    "Hogar y Electrodomésticos",
+    "Automotriz",
+    "Nacionales y Varios",
+    "Empaques y Suministros",
+    "Consumibles",
+    "Activos y Otros",
+    "Otros",
+  ];
+
+  const CATEGORY_ICONS = {
+    "Todas": '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.2"/><rect x="14" y="3" width="7" height="7" rx="1.2"/><rect x="3" y="14" width="7" height="7" rx="1.2"/><rect x="14" y="14" width="7" height="7" rx="1.2"/></svg>',
+    "Línea Blanca": '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="2" width="16" height="20" rx="2"/><line x1="4" y1="7" x2="20" y2="7"/><circle cx="12" cy="14" r="4"/><circle cx="12" cy="14" r="1.5"/></svg>',
+    "Video y TV": '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="14" rx="2"/><polyline points="17 2 12 6 7 2"/></svg>',
+    "Audio y Sonido": '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>',
+    "Computación": '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="6" width="12" height="12" rx="2"/><rect x="9" y="9" width="6" height="6"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/></svg>',
+    "Gaming": '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="12" rx="4"/><path d="M6 12h4M8 10v4"/><circle cx="15.5" cy="11" r="1"/><circle cx="17.5" cy="13" r="1"/></svg>',
+    "Telefonía y Accesorios": '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2" width="12" height="20" rx="2.5"/><line x1="11" y1="18" x2="13" y2="18"/></svg>',
+    "Lencería y Decoración": '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11V7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v4"/><path d="M2 11h20v6a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-6z"/><path d="M6 19v2M18 19v2"/></svg>',
+    "Muebles": '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M20 9V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v3"/><path d="M2 11a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-5z"/><path d="M6 18v2M18 18v2"/></svg>',
+    "Bodegón": '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M8 22h8"/><path d="M12 15v7"/><path d="M7 2h10l-1 7a4 4 0 0 1-8 0L7 2z"/></svg>',
+    "Cocina": '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="8" x2="21" y2="8"/><rect x="7" y="11" width="10" height="7" rx="1"/><circle cx="7" cy="5.5" r="0.8"/><circle cx="11" cy="5.5" r="0.8"/><circle cx="17" cy="5.5" r="0.8"/></svg>',
+    "Ferretería": '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>',
+    "Hogar y Electrodomésticos": '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M17 8h1a4 4 0 1 1 0 8h-1"/><path d="M3 8h14v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V8z"/><line x1="6" y1="2" x2="6" y2="4"/><line x1="10" y1="2" x2="10" y2="4"/><line x1="14" y1="2" x2="14" y2="4"/></svg>',
+    "Automotriz": '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5 17H3v-5l2-5h14l2 5v5h-2"/><circle cx="7.5" cy="17.5" r="2.5"/><circle cx="16.5" cy="17.5" r="2.5"/><line x1="10" y1="17" x2="14" y2="17"/></svg>',
+    "default": '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>',
+  };
 
   const state = {
     meta: null,
@@ -18,6 +58,7 @@
     view: "grid",
     quote: loadQuote(),
     activeProduct: null,
+    lastGeneratedAt: null,
   };
 
   // Referencias DOM
@@ -25,6 +66,10 @@
     lastUpdated: document.getElementById("last-updated-label"),
     searchInput: document.getElementById("search-input"),
     searchClear: document.getElementById("search-clear"),
+    sidebar: document.getElementById("category-sidebar"),
+    sidebarBackdrop: document.getElementById("sidebar-backdrop"),
+    sidebarCloseBtn: document.getElementById("sidebar-close-btn"),
+    mobileCatsBtn: document.getElementById("mobile-cats-btn"),
     categoriesList: document.getElementById("categories-list"),
     resultsSummary: document.getElementById("results-summary"),
     filterInStock: document.getElementById("filter-instock"),
@@ -163,14 +208,21 @@
     `;
   }
 
-  async function init() {
-    bindEvents();
-    updateQuoteBadge();
+  async function loadCatalogData(isAutoRefresh = false) {
     try {
-      const res = await fetch("data/catalog.json");
+      const url = `data/catalog.json?t=${Date.now()}`;
+      const res = await fetch(url, { cache: "no-store" });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
+      const newGenAt = data.meta?.generatedAt || null;
+
+      if (isAutoRefresh && newGenAt && newGenAt === state.lastGeneratedAt) {
+        return;
+      }
+
       state.meta = data.meta || {};
+      state.lastGeneratedAt = newGenAt;
+      productByCode.clear();
       state.products = (data.products || []).map((p) => {
         const enriched = {
           ...p,
@@ -183,14 +235,39 @@
 
       renderMeta();
       renderCategories();
-      applyFilters();
+      applyFilters(!isAutoRefresh);
+      if (isAutoRefresh) {
+        renderQuoteDrawer();
+        showToast("Catálogo actualizado con los últimos precios");
+      }
       els.loadingState.classList.add("hidden");
     } catch (err) {
-      els.loadingState.classList.add("hidden");
-      els.resultsSummary.textContent = "Error al cargar data/catalog.json";
-      els.emptyState.classList.remove("hidden");
+      if (!isAutoRefresh) {
+        els.loadingState.classList.add("hidden");
+        els.resultsSummary.textContent = "Error al cargar data/catalog.json";
+        els.emptyState.classList.remove("hidden");
+      }
       console.error("Error cargando catálogo:", err);
     }
+  }
+
+  async function init() {
+    bindEvents();
+    updateQuoteBadge();
+    await loadCatalogData(false);
+
+    // Actualización automática cada 5 minutos
+    setInterval(() => {
+      if (document.visibilityState === "visible") {
+        loadCatalogData(true);
+      }
+    }, AUTO_REFRESH_MS);
+
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible") {
+        loadCatalogData(true);
+      }
+    });
   }
 
   function renderMeta() {
@@ -200,11 +277,12 @@
       const formatted = new Intl.DateTimeFormat("es-VE", {
         day: "2-digit",
         month: "short",
-        year: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
       }).format(dt);
-      els.lastUpdated.textContent = `Actualizado ${formatted}`;
+      els.lastUpdated.textContent = `Actualizado ${formatted} · Auto 5 min`;
     } else {
-      els.lastUpdated.textContent = "Lista actualizada";
+      els.lastUpdated.textContent = "Actualización automática cada 5 min";
     }
 
     if (stats) {
@@ -229,20 +307,46 @@
       counts.set(p.cat, (counts.get(p.cat) || 0) + 1);
     }
 
-    const sortedCats = Array.from(counts.entries()).sort((a, b) => b[1] - a[1]);
+    const sortedCats = Array.from(counts.entries()).sort((a, b) => {
+      const ia = CATEGORY_ORDER.indexOf(a[0]);
+      const ib = CATEGORY_ORDER.indexOf(b[0]);
+      if (ia !== -1 && ib !== -1) return ia - ib;
+      if (ia !== -1) return -1;
+      if (ib !== -1) return 1;
+      return b[1] - a[1];
+    });
     const items = [["Todas", base.length], ...sortedCats];
 
     els.categoriesList.innerHTML = items
       .map(([cat, count]) => {
         const active = state.category === cat ? " active" : "";
+        const label = cat === "Todas" ? "Todos los productos" : cat;
+        const icon = CATEGORY_ICONS[cat] || CATEGORY_ICONS.default;
         return `
-          <button type="button" class="cat-pill${active}" data-category="${escapeHtml(cat)}">
-            <span>${escapeHtml(cat)}</span>
-            <span class="cat-count">${count.toLocaleString("es-VE")}</span>
+          <button type="button" class="sidebar-cat-item${active}" data-category="${escapeHtml(cat)}">
+            <span class="sidebar-cat-icon" aria-hidden="true">${icon}</span>
+            <span class="sidebar-cat-label">${escapeHtml(label)}</span>
+            <span class="sidebar-cat-count">${count.toLocaleString("es-VE")}</span>
           </button>
         `;
       })
       .join("");
+  }
+
+  function openMobileSidebar() {
+    if (!els.sidebar) return;
+    els.sidebar.classList.add("open");
+    els.sidebarBackdrop?.classList.remove("hidden");
+    document.body.style.overflow = "hidden";
+  }
+
+  function closeMobileSidebar() {
+    if (!els.sidebar) return;
+    els.sidebar.classList.remove("open");
+    els.sidebarBackdrop?.classList.add("hidden");
+    if (els.modal.classList.contains("hidden") && els.quoteDrawer.classList.contains("hidden")) {
+      document.body.style.overflow = "";
+    }
   }
 
   function applyFilters(resetPage = true) {
@@ -660,16 +764,24 @@
       } else if (e.key === "Escape") {
         if (!els.modal.classList.contains("hidden")) closeModal();
         else if (!els.quoteDrawer.classList.contains("hidden")) closeQuoteDrawer();
+        else if (els.sidebar?.classList.contains("open")) closeMobileSidebar();
       }
     });
 
-    // Categorías
+    // Barra lateral móvil
+    els.mobileCatsBtn?.addEventListener("click", openMobileSidebar);
+    els.sidebarCloseBtn?.addEventListener("click", closeMobileSidebar);
+    els.sidebarBackdrop?.addEventListener("click", closeMobileSidebar);
+
+    // Categorías en barra lateral
     els.categoriesList.addEventListener("click", (e) => {
-      const btn = e.target.closest(".cat-pill");
+      const btn = e.target.closest(".sidebar-cat-item");
       if (!btn) return;
       state.category = btn.getAttribute("data-category") || "Todas";
       renderCategories();
       applyFilters(true);
+      closeMobileSidebar();
+      window.scrollTo({ top: 0, behavior: "smooth" });
     });
 
     // Filtros
