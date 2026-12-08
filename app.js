@@ -335,23 +335,19 @@
   function scoreProductForQuery(p, expandedTerms, fullQueryNorm) {
     let totalScore = 0;
 
-    // Bonus por coincidencia exacta de modelo o código
-    if (fullQueryNorm.length >= 3) {
-      if (p._modelNorm === fullQueryNorm || p._codeNorm === fullQueryNorm) {
-        totalScore += 160;
-      } else if (p._modelNorm.includes(fullQueryNorm)) {
-        totalScore += 90;
-      }
+    // Bonus si la frase completa aparece tal cual en la descripción/marca
+    if (fullQueryNorm.length >= 3 && p._descNorm.includes(fullQueryNorm)) {
+      totalScore += 80;
     }
 
     for (let i = 0; i < expandedTerms.length; i++) {
       const et = expandedTerms[i];
       let termScore = 0;
 
-      // 1. Coincidencia exacta o subcadena directa
+      // 1. Coincidencia exacta o subcadena directa en descripción y marca
       for (const ex of et.exact) {
         if (p._search.includes(ex)) {
-          termScore = Math.max(termScore, p._modelNorm.includes(ex) ? 75 : 50);
+          termScore = Math.max(termScore, p._descNorm.includes(ex) ? 55 : 40);
           break;
         }
       }
@@ -478,13 +474,13 @@
       state.lastGeneratedAt = newGenAt;
       productByCode.clear();
       state.products = (data.products || []).map((p) => {
-        const searchBlob = normalizeSearch(`${p.m} ${p.d} ${p.c} ${p.cat}`);
+        const descNorm = normalizeSearch(p.d || "");
+        const searchBlob = normalizeSearch(`${p.d} ${p.cat}`);
         const enriched = {
           ...p,
+          _descNorm: descNorm,
           _search: searchBlob,
-          _modelNorm: normalizeSearch(p.m || ""),
-          _codeNorm: normalizeSearch(p.c || ""),
-          _tokens: tokenizeText(`${p.d} ${p.cat} ${p.m}`),
+          _tokens: tokenizeText(`${p.d} ${p.cat}`),
           _src: p.src || "none",
         };
         productByCode.set(p.c, enriched);
