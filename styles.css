@@ -30,6 +30,8 @@
   --src-drive-text: #1D4ED8;
   --src-web-bg: #FEF2F2;
   --src-web-text: #B91C1C;
+  --src-inet-bg: #FEF3C7;
+  --src-inet-text: #92400E;
 
   --radius-sm: 8px;
   --radius-md: 12px;
@@ -614,6 +616,11 @@ select {
 .badge-web {
   background: var(--src-web-bg);
   color: var(--src-web-text);
+}
+
+.badge-internet {
+  background: var(--src-inet-bg);
+  color: var(--src-inet-text);
 }
 
 .badge-stock-ok {

@@ -208,11 +208,14 @@
     }
 
     if (stats) {
+      const inetPart = stats.withInternetImage
+        ? ` + ${stats.withInternetImage.toLocaleString("es-VE")} Internet`
+        : "";
       els.footerStats.textContent =
         `${stats.total.toLocaleString("es-VE")} artículos en lista · ` +
         `${stats.inStock.toLocaleString("es-VE")} disponibles · ` +
-        `${stats.withDriveImage.toLocaleString("es-VE")} fotos Drive + ` +
-        `${stats.withWebImage.toLocaleString("es-VE")} fotos krash-depot.com`;
+        `${stats.withDriveImage.toLocaleString("es-VE")} Drive + ` +
+        `${stats.withWebImage.toLocaleString("es-VE")} krash-depot.com${inetPart}`;
     }
   }
 
@@ -338,6 +341,8 @@
         ? `<span class="badge badge-drive">Drive</span>`
         : p._src === "web"
         ? `<span class="badge badge-web">Web</span>`
+        : p._src === "internet"
+        ? `<span class="badge badge-internet">Internet</span>`
         : `<span></span>`;
 
     const stockBadge =
@@ -449,11 +454,14 @@
         ? "Google Drive (Catálogo Fichas)"
         : p._src === "web"
         ? "krash-depot.com (Respaldo Web)"
+        : p._src === "internet"
+        ? "Internet (Modelo + Marca verificados)"
         : "Sin imagen registrada";
 
     els.modalBadges.innerHTML = `
       ${p._src === "drive" ? `<span class="badge badge-drive">Imagen Google Drive</span>` : ""}
       ${p._src === "web" ? `<span class="badge badge-web">Imagen krash-depot.com</span>` : ""}
+      ${p._src === "internet" ? `<span class="badge badge-internet">Imagen Internet</span>` : ""}
       ${p.s > 0 ? `<span class="badge badge-stock-ok">Disponible</span>` : `<span class="badge badge-stock-out">Sin stock</span>`}
     `;
 
@@ -467,6 +475,8 @@
 
     if (p.url) {
       els.modalWebLink.href = p.url;
+      els.modalWebLink.textContent =
+        p._src === "web" ? "Ver en krash-depot.com ↗" : "Ver referencia en Internet ↗";
       els.modalWebLink.classList.remove("hidden");
     } else {
       els.modalWebLink.classList.add("hidden");

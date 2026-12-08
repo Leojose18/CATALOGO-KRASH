@@ -243,6 +243,41 @@ def download_and_optimize_drive_image(img_meta: dict) -> tuple[str, str | None]:
                 pass
 
 
+def download_and_optimize_internet_image(codigo: str, image_url: str) -> tuple[str, str | None]:
+    safe_code = re.sub(r"[^A-Za-z0-9_-]", "_", codigo)
+    out_path = PRODUCTS_IMG_DIR / f"inet_{safe_code}.webp"
+    rel_path = f"assets/products/inet_{safe_code}.webp"
+    if out_path.exists() and out_path.stat().st_size > 800:
+        return codigo, rel_path
+
+    try:
+        req = urllib.request.Request(
+            image_url,
+            headers={
+                "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+                "Accept": "image/avif,image/webp,image/apng,image/*,*/*;q=0.8",
+            },
+        )
+        raw = urllib.request.urlopen(req, timeout=15).read()
+        with Image.open(io.BytesIO(raw)) as im:
+            w, h = im.size
+            if w < 100 or h < 100:
+                return codigo, None
+            if im.mode in ("RGBA", "LA", "P"):
+                bg = Image.new("RGB", im.size, (255, 255, 255))
+                if im.mode == "P":
+                    im = im.convert("RGBA")
+                bg.paste(im, mask=im.split()[-1] if im.mode in ("RGBA", "LA") else None)
+                im = bg
+            elif im.mode != "RGB":
+                im = im.convert("RGB")
+            im.thumbnail((640, 640), Image.Resampling.LANCZOS)
+            im.save(out_path, format="WEBP", quality=82, method=4)
+        return codigo, rel_path
+    except Exception:
+        return codigo, None
+
+
 def load_csv_products(use_cache: bool = False) -> list:
     csv_path = CACHE_DIR / "PRECIOS_ACTUALIZADOS_KRASH.csv"
     CACHE_DIR.mkdir(parents=True, exist_ok=True)
@@ -381,6 +416,37 @@ def main():
     else:
         print("Imágenes de krash-depot.com ya están en caché.")
 
+    # Paso 3B: Cargar imágenes verificadas de Internet (data/internet_images.json)
+    inet_file = DATA_DIR / "internet_images.json"
+    inet_catalog = {}
+    if inet_file.exists():
+        inet_catalog = json.loads(inet_file.read_text(encoding="utf-8"))
+
+    inet_to_download = {}
+    for item in preliminary:
+        if not item["drive_hit"] and not item["web_url"]:
+            entry = inet_catalog.get(item["codigo"])
+            if entry and entry.get("image_url"):
+                inet_to_download[item["codigo"]] = entry
+
+    inet_local_paths = {}
+    if inet_to_download:
+        print(f"Descargando y optimizando {len(inet_to_download)} imágenes verificadas de Internet...")
+        done = 0
+        with ThreadPoolExecutor(max_workers=16) as ex:
+            futures = [
+                ex.submit(download_and_optimize_internet_image, code, meta["image_url"])
+                for code, meta in inet_to_download.items()
+            ]
+            for fut in as_completed(futures):
+                code, rel = fut.result()
+                if rel:
+                    inet_local_paths[code] = rel
+                done += 1
+                if done % 50 == 0 or done == len(inet_to_download):
+                    print(f"  Internet imágenes procesadas: {done}/{len(inet_to_download)}")
+        print(f"  Internet imágenes descargadas con éxito: {len(inet_local_paths)}/{len(inet_to_download)}")
+
     # Paso 4: Construir data/catalog.json compacto
     products = []
     stats = {
@@ -388,6 +454,7 @@ def main():
         "inStock": 0,
         "withDriveImage": 0,
         "withWebImage": 0,
+        "withInternetImage": 0,
         "withImage": 0,
         "inStockWithImage": 0,
     }
@@ -411,6 +478,10 @@ def main():
                 gallery = web_imgs[1:5]
                 src = "web"
                 web_link = item["web_url"]
+        elif item["codigo"] in inet_local_paths:
+            img = inet_local_paths[item["codigo"]]
+            src = "internet"
+            web_link = inet_to_download[item["codigo"]].get("page_url", "")
 
         stats["total"] += 1
         if item["stock"] > 0:
@@ -420,6 +491,9 @@ def main():
             stats["withImage"] += 1
         elif src == "web":
             stats["withWebImage"] += 1
+            stats["withImage"] += 1
+        elif src == "internet":
+            stats["withInternetImage"] += 1
             stats["withImage"] += 1
         if item["stock"] > 0 and src != "none":
             stats["inStockWithImage"] += 1
