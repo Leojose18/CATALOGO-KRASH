@@ -39,8 +39,11 @@
           type="search"
           id="search-input"
           class="search-input"
-          placeholder="Buscar por modelo, descripción o código... (atajo: /)"
+          placeholder="Buscar por modelo, descripción, marca o sinónimo... (atajo: /)"
           autocomplete="off"
+          aria-autocomplete="list"
+          aria-controls="search-suggestions"
+          aria-expanded="false"
           aria-label="Buscar artículos por modelo, descripción o código"
         />
         <button type="button" id="search-clear" class="search-clear hidden" aria-label="Limpiar búsqueda">
@@ -49,6 +52,7 @@
             <path d="m6 6 12 12"></path>
           </svg>
         </button>
+        <div id="search-suggestions" class="search-suggestions hidden" role="listbox" aria-label="Sugerencias de búsqueda"></div>
       </div>
 
       <div class="header-actions">

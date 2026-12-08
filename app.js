@@ -37,6 +37,62 @@
     "default": '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>',
   };
 
+  const SYNONYM_GROUPS = [
+    ["aire", "aires", "a/a", "aa", "split", "acondicionado", "climatizador"],
+    ["nevera", "neveras", "refrigerador", "refrigeradora", "heladera", "frigorifico"],
+    ["congelador", "congeladores", "freezer", "frezzer", "friser", "cava"],
+    ["tv", "televisor", "televisores", "tele", "smart", "led", "qled", "oled", "pantalla"],
+    ["bocina", "bocinas", "corneta", "cornetas", "parlante", "parlantes", "altavoz", "speaker", "bafle"],
+    ["audifono", "audifonos", "auricular", "auriculares", "cascos", "earbuds", "airpods", "headset", "manoslibres"],
+    ["celular", "celulares", "telefono", "telefonos", "smartphone", "movil", "tlf", "iphone"],
+    ["cargador", "cargadores", "taco", "cubo", "adaptador"],
+    ["forro", "forros", "estuche", "funda", "case"],
+    ["bateria", "baterias", "pila", "pilas", "powerbank"],
+    ["licuadora", "licuadoras", "batidora", "procesador", "picatodo", "blender"],
+    ["freidora", "freidoras", "airfryer", "friyer", "fryer"],
+    ["cafetera", "cafeteras", "espresso", "expresso", "capuchino", "tetera", "hervidor"],
+    ["ventilador", "ventiladores", "abanico", "abanicos", "circulador"],
+    ["plancha", "planchas", "vaporizador", "alisador", "alisadora"],
+    ["lavadora", "lavadoras", "lavasecadora", "secadora"],
+    ["cocina", "cocinas", "estufa", "estufas", "tope", "hornilla", "quemador"],
+    ["horno", "hornos", "microondas", "microonda", "tostador", "tostadora"],
+    ["olla", "ollas", "caldero", "sarten", "sartenes", "paila", "cacerola", "budare"],
+    ["base", "bases", "soporte", "soportes", "rack", "brazo"],
+    ["camara", "camaras", "seguridad", "vigilancia", "tapo", "cctv"],
+    ["laptop", "laptops", "portatil", "notebook", "computadora", "computador", "pc"],
+    ["impresora", "impresoras", "multifuncional", "escaner", "printer"],
+    ["mouse", "raton", "teclado"],
+    ["sabana", "sabanas", "edredon", "cobija", "frazada", "manta", "colcha", "cubrecama", "duvet"],
+    ["almohada", "almohadas", "cojin", "cojines", "almohadon"],
+    ["colchon", "colchones", "cama", "camas"],
+    ["sofa", "mueble", "muebles", "poltrona", "sillon", "butaca", "silla", "sillas", "banco"],
+    ["taladro", "rotomartillo", "destornillador", "atornillador", "esmeril", "amoladora"],
+    ["hidrojet", "hidrolavadora"],
+    ["barbera", "afeitadora", "rasuradora", "cortadora", "recortadora", "trimmer"],
+    ["maleta", "maletas", "valija", "morral", "mochila", "bolso", "bolsos"],
+    ["bicicleta", "bicicletas", "bici"],
+    ["pendrive", "memoria", "microsd", "usb", "ssd", "disco"],
+    ["cerveza", "birra", "coronita", "zulia", "polar"],
+    ["whisky", "whiskey", "ron", "licor", "ginebra", "vodka", "vino"],
+    ["reloj", "smartwatch", "watch"],
+    ["termo", "botella", "vaso", "taza", "jarra", "copa"],
+    ["fregadero", "lavaplatos", "grifo", "griferia"],
+    ["bombillo", "bombillos", "foco", "lampara", "lamparas", "reflector"],
+    ["bluetooth", "bluetoth", "blutooh", "blutooth", "blutut", "bt"],
+    ["inalambrico", "inalambrica", "wireless", "wifi"],
+    ["protector", "regulador", "supresor", "regleta"],
+  ];
+
+  const SYNONYM_MAP = new Map();
+  for (const group of SYNONYM_GROUPS) {
+    for (const w of group) {
+      if (!SYNONYM_MAP.has(w)) SYNONYM_MAP.set(w, new Set());
+      for (const other of group) {
+        if (other !== w) SYNONYM_MAP.get(w).add(other);
+      }
+    }
+  }
+
   const state = {
     meta: null,
     products: [],
@@ -52,6 +108,8 @@
     quote: loadQuote(),
     activeProduct: null,
     lastGeneratedAt: null,
+    sugIndex: -1,
+    sugOpen: false,
   };
 
   // Referencias DOM
@@ -59,6 +117,7 @@
     lastUpdated: document.getElementById("last-updated-label"),
     searchInput: document.getElementById("search-input"),
     searchClear: document.getElementById("search-clear"),
+    searchSuggestions: document.getElementById("search-suggestions"),
     sidebar: document.getElementById("category-sidebar"),
     sidebarBackdrop: document.getElementById("sidebar-backdrop"),
     sidebarCloseBtn: document.getElementById("sidebar-close-btn"),
@@ -111,6 +170,8 @@
   let toastTimer = null;
   let searchDebounce = null;
   const productByCode = new Map();
+  let vocabList = [];           // [{ word, count, ph }]
+  const vocabByPhonetic = new Map();
 
   function loadQuote() {
     try {
@@ -134,6 +195,194 @@
       .toLowerCase()
       .normalize("NFD")
       .replace(/[\u0300-\u036f]/g, "");
+  }
+
+  function tokenizeText(str) {
+    return normalizeSearch(str)
+      .replace(/[^a-z0-9/]+/g, " ")
+      .trim()
+      .split(/\s+/)
+      .filter((w) => w.length >= 2);
+  }
+
+  // Normalización fonética en español para tolerar errores comunes (v/b, s/c/z, h muda, y/ll, k/qu, letras repetidas)
+  function phoneticEs(word) {
+    let w = normalizeSearch(word).replace(/[^a-z0-9]/g, "");
+    if (!w) return "";
+    w = w
+      .replace(/ph/g, "f")
+      .replace(/qu/g, "k")
+      .replace(/c([ei])/g, "s$1")
+      .replace(/z/g, "s")
+      .replace(/v/g, "b")
+      .replace(/ll/g, "y")
+      .replace(/k/g, "c")
+      .replace(/h/g, "")
+      .replace(/(.)\1+/g, "$1");
+    return w;
+  }
+
+  // Distancia de Damerau-Levenshtein acotada (maneja omisiones, inserciones, sustituciones y transposiciones)
+  function damerauDist(a, b, maxDist) {
+    const al = a.length;
+    const bl = b.length;
+    if (Math.abs(al - bl) > maxDist) return maxDist + 1;
+    if (a === b) return 0;
+
+    const dp = Array.from({ length: al + 1 }, () => new Array(bl + 1).fill(0));
+    for (let i = 0; i <= al; i++) dp[i][0] = i;
+    for (let j = 0; j <= bl; j++) dp[0][j] = j;
+
+    for (let i = 1; i <= al; i++) {
+      let rowMin = maxDist + 1;
+      for (let j = 1; j <= bl; j++) {
+        const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+        let val = Math.min(dp[i - 1][j] + 1, dp[i][j - 1] + 1, dp[i - 1][j - 1] + cost);
+        if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) {
+          val = Math.min(val, dp[i - 2][j - 2] + 1);
+        }
+        dp[i][j] = val;
+        if (val < rowMin) rowMin = val;
+      }
+      if (rowMin > maxDist) return maxDist + 1;
+    }
+    return dp[al][bl];
+  }
+
+  function buildVocabulary(products) {
+    const freq = new Map();
+    for (const p of products) {
+      const seen = new Set(p._tokens);
+      for (const t of seen) {
+        if (t.length >= 3 && !/^\d+$/.test(t)) {
+          freq.set(t, (freq.get(t) || 0) + (p.s > 0 ? 2 : 1));
+        }
+      }
+    }
+    vocabByPhonetic.clear();
+    vocabList = Array.from(freq.entries())
+      .map(([word, count]) => {
+        const ph = phoneticEs(word);
+        if (ph.length >= 3) {
+          if (!vocabByPhonetic.has(ph)) vocabByPhonetic.set(ph, []);
+          vocabByPhonetic.get(ph).push(word);
+        }
+        return { word, count, ph };
+      })
+      .sort((a, b) => b.count - a.count);
+  }
+
+  // Expande cada palabra de la búsqueda con sinónimos + corrección ortográfica/fonética
+  function expandTerm(rawTerm) {
+    const term = normalizeSearch(rawTerm).replace(/[^a-z0-9/]/g, "");
+    const exact = new Set([term]);
+    const synonyms = new Set();
+    const fuzzy = new Set();
+    let bestCorrection = null;
+
+    // 1. Sinónimos directos
+    if (SYNONYM_MAP.has(term)) {
+      for (const s of SYNONYM_MAP.get(term)) synonyms.add(s);
+    }
+    // Singular/plural simple (quitar/agregar 's' o 'es')
+    const stem = term.endsWith("es") && term.length > 4 ? term.slice(0, -2) : term.endsWith("s") && term.length > 3 ? term.slice(0, -1) : term;
+    if (stem !== term) {
+      exact.add(stem);
+      if (SYNONYM_MAP.has(stem)) {
+        for (const s of SYNONYM_MAP.get(stem)) synonyms.add(s);
+      }
+    }
+
+    // 2. Coincidencia fonética (ej: nebera -> nevera, blutut -> bluetooth, microhondas -> microondas)
+    const ph = phoneticEs(term);
+    if (ph.length >= 3 && vocabByPhonetic.has(ph)) {
+      for (const w of vocabByPhonetic.get(ph)) {
+        if (w !== term) {
+          fuzzy.add(w);
+          if (!bestCorrection) bestCorrection = w;
+          if (SYNONYM_MAP.has(w)) {
+            for (const s of SYNONYM_MAP.get(w)) synonyms.add(s);
+          }
+        }
+      }
+    }
+
+    // 3. Tolerancia ortográfica (Damerau-Levenshtein) contra el vocabulario real del catálogo
+    if (term.length >= 4 && !/\d/.test(term)) {
+      const maxD = term.length >= 6 ? 2 : 1;
+      let checked = 0;
+      for (let i = 0; i < vocabList.length && checked < 1600; i++) {
+        const v = vocabList[i];
+        if (Math.abs(v.word.length - term.length) > maxD) continue;
+        checked++;
+        const d = damerauDist(term, v.word, maxD);
+        if (d > 0 && d <= maxD) {
+          fuzzy.add(v.word);
+          if (!bestCorrection || d === 1) {
+            bestCorrection = v.word;
+          }
+          if (SYNONYM_MAP.has(v.word)) {
+            for (const s of SYNONYM_MAP.get(v.word)) synonyms.add(s);
+          }
+          if (fuzzy.size >= 8) break;
+        }
+      }
+    }
+
+    return { term, exact, synonyms, fuzzy, bestCorrection };
+  }
+
+  function scoreProductForQuery(p, expandedTerms, fullQueryNorm) {
+    let totalScore = 0;
+
+    // Bonus por coincidencia exacta de modelo o código
+    if (fullQueryNorm.length >= 3) {
+      if (p._modelNorm === fullQueryNorm || p._codeNorm === fullQueryNorm) {
+        totalScore += 160;
+      } else if (p._modelNorm.includes(fullQueryNorm)) {
+        totalScore += 90;
+      }
+    }
+
+    for (let i = 0; i < expandedTerms.length; i++) {
+      const et = expandedTerms[i];
+      let termScore = 0;
+
+      // 1. Coincidencia exacta o subcadena directa
+      for (const ex of et.exact) {
+        if (p._search.includes(ex)) {
+          termScore = Math.max(termScore, p._modelNorm.includes(ex) ? 75 : 50);
+          break;
+        }
+      }
+
+      // 2. Coincidencia por sinónimo
+      if (termScore === 0 && et.synonyms.size > 0) {
+        for (const syn of et.synonyms) {
+          if (p._search.includes(syn)) {
+            termScore = Math.max(termScore, 30);
+            break;
+          }
+        }
+      }
+
+      // 3. Coincidencia difusa / ortográfica
+      if (termScore === 0 && et.fuzzy.size > 0) {
+        for (const fz of et.fuzzy) {
+          if (p._search.includes(fz)) {
+            termScore = Math.max(termScore, 20);
+            break;
+          }
+        }
+      }
+
+      if (termScore === 0) return 0; // Todos los términos deben coincidir (exacto, sinónimo o fuzzy)
+      totalScore += termScore;
+    }
+
+    if (p.s > 0) totalScore += 8;
+    if (p.img) totalScore += 6;
+    return totalScore;
   }
 
   function formatPrice(val) {
@@ -217,14 +466,19 @@
       state.lastGeneratedAt = newGenAt;
       productByCode.clear();
       state.products = (data.products || []).map((p) => {
+        const searchBlob = normalizeSearch(`${p.m} ${p.d} ${p.c} ${p.cat}`);
         const enriched = {
           ...p,
-          _search: normalizeSearch(`${p.m} ${p.d} ${p.c} ${p.cat}`),
+          _search: searchBlob,
+          _modelNorm: normalizeSearch(p.m || ""),
+          _codeNorm: normalizeSearch(p.c || ""),
+          _tokens: tokenizeText(`${p.d} ${p.cat} ${p.m}`),
           _src: p.src || "none",
         };
         productByCode.set(p.c, enriched);
         return enriched;
       });
+      buildVocabulary(state.products);
 
       renderMeta();
       renderCategories();
@@ -343,50 +597,215 @@
   }
 
   function applyFilters(resetPage = true) {
-    const qTerms = normalizeSearch(state.query).trim().split(/\s+/).filter(Boolean);
+    const rawTerms = normalizeSearch(state.query).trim().split(/\s+/).filter(Boolean);
+    const expandedTerms = rawTerms.map(expandTerm);
+    const fullQueryNorm = normalizeSearch(state.query).trim();
 
-    let list = state.products.filter((p) => {
-      if (state.inStockOnly && !(p.s > 0)) return false;
-      if (state.withImageOnly && !p.img) return false;
-      if (state.category !== "Todas" && p.cat !== state.category) return false;
-      if (state.imageSource !== "all" && p._src !== state.imageSource) return false;
-      if (qTerms.length > 0) {
-        for (let i = 0; i < qTerms.length; i++) {
-          if (!p._search.includes(qTerms[i])) return false;
-        }
+    let scoredList = [];
+    for (let i = 0; i < state.products.length; i++) {
+      const p = state.products[i];
+      if (state.inStockOnly && !(p.s > 0)) continue;
+      if (state.withImageOnly && !p.img) continue;
+      if (state.category !== "Todas" && p.cat !== state.category) continue;
+      if (state.imageSource !== "all" && p._src !== state.imageSource) continue;
+
+      if (expandedTerms.length > 0) {
+        const sc = scoreProductForQuery(p, expandedTerms, fullQueryNorm);
+        if (sc <= 0) continue;
+        scoredList.push({ p, sc });
+      } else {
+        scoredList.push({ p, sc: 0 });
       }
-      return true;
-    });
+    }
 
     // Ordenamiento
     switch (state.sort) {
       case "price-asc":
-        list.sort((a, b) => (a.p || 9999999) - (b.p || 9999999));
+        scoredList.sort((a, b) => (a.p.p || 9999999) - (b.p.p || 9999999));
         break;
       case "price-desc":
-        list.sort((a, b) => (b.p || 0) - (a.p || 0));
+        scoredList.sort((a, b) => (b.p.p || 0) - (a.p.p || 0));
         break;
       case "name-asc":
-        list.sort((a, b) => a.d.localeCompare(b.d, "es"));
+        scoredList.sort((a, b) => a.p.d.localeCompare(b.p.d, "es"));
         break;
       case "model-asc":
-        list.sort((a, b) => (a.m || "").localeCompare(b.m || "", "es"));
+        scoredList.sort((a, b) => (a.p.m || "").localeCompare(b.p.m || "", "es"));
         break;
       case "featured":
       default:
-        list.sort((a, b) => {
-          const imgDiff = (b.img ? 1 : 0) - (a.img ? 1 : 0);
-          if (imgDiff !== 0) return imgDiff;
-          const stockDiff = (b.s > 0 ? 1 : 0) - (a.s > 0 ? 1 : 0);
-          if (stockDiff !== 0) return stockDiff;
-          return a.d.localeCompare(b.d, "es");
-        });
+        if (expandedTerms.length > 0) {
+          scoredList.sort((a, b) => {
+            if (b.sc !== a.sc) return b.sc - a.sc;
+            return a.p.d.localeCompare(b.p.d, "es");
+          });
+        } else {
+          scoredList.sort((a, b) => {
+            const imgDiff = (b.p.img ? 1 : 0) - (a.p.img ? 1 : 0);
+            if (imgDiff !== 0) return imgDiff;
+            const stockDiff = (b.p.s > 0 ? 1 : 0) - (a.p.s > 0 ? 1 : 0);
+            if (stockDiff !== 0) return stockDiff;
+            return a.p.d.localeCompare(b.p.d, "es");
+          });
+        }
         break;
     }
 
-    state.filtered = list;
+    state.filtered = scoredList.map((x) => x.p);
     if (resetPage) state.page = 1;
     renderCatalog();
+  }
+
+  /* ========================================================================
+     Autocompletado Predictivo + Sinónimos + Corrección Ortográfica
+     ======================================================================== */
+
+  function highlightMatch(text, terms) {
+    let safe = escapeHtml(text || "");
+    if (!terms || terms.length === 0) return safe;
+    const cleanTerms = terms
+      .filter((t) => t.length >= 2)
+      .map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+    if (cleanTerms.length === 0) return safe;
+    const re = new RegExp(`(${cleanTerms.join("|")})`, "gi");
+    return safe.replace(re, "<mark>$1</mark>");
+  }
+
+  function closeSearchSuggestions() {
+    state.sugOpen = false;
+    state.sugIndex = -1;
+    els.searchSuggestions.classList.add("hidden");
+    els.searchInput.setAttribute("aria-expanded", "false");
+  }
+
+  function renderSearchSuggestions(rawQuery) {
+    const q = (rawQuery || "").trim();
+    if (q.length < 2 || state.products.length === 0) {
+      closeSearchSuggestions();
+      return;
+    }
+
+    const rawTerms = normalizeSearch(q).split(/\s+/).filter(Boolean);
+    const lastTerm = rawTerms[rawTerms.length - 1] || "";
+    const prefixTerms = rawTerms.slice(0, -1).join(" ");
+    const expanded = rawTerms.map(expandTerm);
+    const fullQueryNorm = normalizeSearch(q);
+
+    // 1. Sugerencias de autocompletado de palabras (prefijo + corrección ortográfica + sinónimos)
+    const chipMap = new Map(); // value -> { label, hint }
+
+    // Autocompletar palabra actual por prefijo desde vocabulario real
+    if (lastTerm.length >= 2) {
+      for (let i = 0; i < vocabList.length && chipMap.size < 4; i++) {
+        const w = vocabList[i].word;
+        if (w.startsWith(lastTerm) && w !== lastTerm) {
+          const full = prefixTerms ? `${prefixTerms} ${w}` : w;
+          chipMap.set(full, { label: full, hint: "" });
+        }
+      }
+    }
+
+    // Corrección ortográfica si la última palabra tuvo typo
+    const lastExp = expanded[expanded.length - 1];
+    if (lastExp?.bestCorrection && lastExp.bestCorrection !== lastTerm) {
+      const corrected = prefixTerms ? `${prefixTerms} ${lastExp.bestCorrection}` : lastExp.bestCorrection;
+      if (!chipMap.has(corrected)) {
+        chipMap.set(corrected, { label: corrected, hint: "corrección" });
+      }
+    }
+
+    // Sinónimos relevantes (hasta 2)
+    if (lastExp?.synonyms?.size > 0) {
+      let addedSyn = 0;
+      for (const syn of lastExp.synonyms) {
+        if (addedSyn >= 2 || chipMap.size >= 6) break;
+        // Solo sugerir sinónimos que existan en el catálogo
+        if (vocabList.some((v) => v.word === syn)) {
+          const full = prefixTerms ? `${prefixTerms} ${syn}` : syn;
+          if (!chipMap.has(full)) {
+            chipMap.set(full, { label: full, hint: "sinónimo" });
+            addedSyn++;
+          }
+        }
+      }
+    }
+
+    // 2. Top 6 productos coincidentes (priorizando disponibles + con foto + mayor relevancia)
+    const matches = [];
+    for (let i = 0; i < state.products.length; i++) {
+      const p = state.products[i];
+      if (state.inStockOnly && !(p.s > 0)) continue;
+      const sc = scoreProductForQuery(p, expanded, fullQueryNorm);
+      if (sc > 0) matches.push({ p, sc });
+    }
+    matches.sort((a, b) => b.sc - a.sc);
+    const topProducts = matches.slice(0, 6);
+
+    if (chipMap.size === 0 && topProducts.length === 0) {
+      closeSearchSuggestions();
+      return;
+    }
+
+    // Recopilar términos para resaltar en títulos
+    const highlightTerms = [];
+    for (const et of expanded) {
+      highlightTerms.push(et.term);
+      if (et.bestCorrection) highlightTerms.push(et.bestCorrection);
+      for (const s of et.synonyms) highlightTerms.push(s);
+    }
+
+    let html = "";
+
+    if (chipMap.size > 0) {
+      html += `<div class="sug-section-label">Sugerencias</div><div class="sug-chips-row">`;
+      for (const [val, info] of chipMap.entries()) {
+        const hintHtml = info.hint ? `<span class="sug-chip-hint">(${info.hint})</span>` : "";
+        html += `<button type="button" class="sug-chip" data-sug-action="fill" data-sug-value="${escapeHtml(val)}">${escapeHtml(info.label)} ${hintHtml}</button>`;
+      }
+      html += `</div>`;
+    }
+
+    if (topProducts.length > 0) {
+      html += `<div class="sug-section-label">Productos sugeridos</div><div class="sug-list">`;
+      for (const { p } of topProducts) {
+        const thumb = p.img
+          ? `<img src="${escapeHtml(getCardImageUrl(p.img))}" alt="" loading="lazy" />`
+          : `<span class="sug-thumb-empty">SIN FOTO</span>`;
+        const stockText = p.s > 0 ? `Disp. (${Math.floor(p.s)})` : "Agotado";
+        html += `
+          <button type="button" class="sug-item" role="option" data-sug-action="open" data-code="${escapeHtml(p.c)}">
+            <span class="sug-thumb">${thumb}</span>
+            <span class="sug-info">
+              <span class="sug-title">${highlightMatch(p.d, highlightTerms)}</span>
+              <span class="sug-meta">
+                <span class="sug-model">${escapeHtml(p.m || p.c)}</span>
+                <span>${escapeHtml(p.cat)}</span>
+              </span>
+            </span>
+            <span class="sug-right">
+              <div class="sug-price">${formatPrice(p.p)}</div>
+              <div class="sug-stock${p.s > 0 ? "" : " out"}">${stockText}</div>
+            </span>
+          </button>
+        `;
+      }
+      html += `</div>`;
+      html += `<button type="button" class="sug-footer" data-sug-action="search-all">Ver todos los resultados (${matches.length.toLocaleString("es-VE")}) para «${escapeHtml(q)}»</button>`;
+    }
+
+    els.searchSuggestions.innerHTML = html;
+    els.searchSuggestions.classList.remove("hidden");
+    els.searchInput.setAttribute("aria-expanded", "true");
+    state.sugOpen = true;
+    state.sugIndex = -1;
+  }
+
+  function updateSugHighlight() {
+    const items = els.searchSuggestions.querySelectorAll(".sug-item, .sug-footer");
+    items.forEach((el, idx) => {
+      el.classList.toggle("active", idx === state.sugIndex);
+      if (idx === state.sugIndex) el.scrollIntoView({ block: "nearest" });
+    });
   }
 
   function renderCatalog() {
@@ -730,21 +1149,92 @@
      ======================================================================== */
 
   function bindEvents() {
-    // Búsqueda con debounce suave
+    // Búsqueda predictiva con autocompletado y debounce suave
     els.searchInput.addEventListener("input", () => {
       const val = els.searchInput.value;
       els.searchClear.classList.toggle("hidden", !val);
       clearTimeout(searchDebounce);
       searchDebounce = setTimeout(() => {
         state.query = val;
+        renderSearchSuggestions(val);
         applyFilters(true);
-      }, 140);
+      }, 110);
+    });
+
+    els.searchInput.addEventListener("focus", () => {
+      if (els.searchInput.value.trim().length >= 2) {
+        renderSearchSuggestions(els.searchInput.value);
+      }
+    });
+
+    els.searchInput.addEventListener("keydown", (e) => {
+      if (!state.sugOpen) {
+        if (e.key === "Enter") closeSearchSuggestions();
+        return;
+      }
+      const items = els.searchSuggestions.querySelectorAll(".sug-item, .sug-footer");
+      if (e.key === "ArrowDown") {
+        e.preventDefault();
+        state.sugIndex = (state.sugIndex + 1) % Math.max(1, items.length);
+        updateSugHighlight();
+      } else if (e.key === "ArrowUp") {
+        e.preventDefault();
+        state.sugIndex = state.sugIndex <= 0 ? items.length - 1 : state.sugIndex - 1;
+        updateSugHighlight();
+      } else if (e.key === "Enter") {
+        if (state.sugIndex >= 0 && items[state.sugIndex]) {
+          e.preventDefault();
+          items[state.sugIndex].click();
+        } else {
+          closeSearchSuggestions();
+        }
+      } else if (e.key === "Escape") {
+        closeSearchSuggestions();
+      }
+    });
+
+    els.searchSuggestions.addEventListener("mousedown", (e) => {
+      // Evitar que el blur del input cierre el panel antes del click
+      e.preventDefault();
+    });
+
+    els.searchSuggestions.addEventListener("click", (e) => {
+      const chip = e.target.closest('[data-sug-action="fill"]');
+      if (chip) {
+        const val = chip.getAttribute("data-sug-value") || "";
+        els.searchInput.value = val;
+        els.searchClear.classList.remove("hidden");
+        state.query = val;
+        applyFilters(true);
+        renderSearchSuggestions(val);
+        els.searchInput.focus();
+        return;
+      }
+      const openBtn = e.target.closest('[data-sug-action="open"]');
+      if (openBtn) {
+        const code = openBtn.getAttribute("data-code");
+        closeSearchSuggestions();
+        openModal(code);
+        return;
+      }
+      const allBtn = e.target.closest('[data-sug-action="search-all"]');
+      if (allBtn) {
+        closeSearchSuggestions();
+        els.searchInput.blur();
+      }
+    });
+
+    document.addEventListener("click", (e) => {
+      if (state.sugOpen && !e.target.closest(".search-wrap")) {
+        closeSearchSuggestions();
+      }
     });
 
     els.searchClear.addEventListener("click", () => {
       els.searchInput.value = "";
       els.searchClear.classList.add("hidden");
       state.query = "";
+      closeSearchSuggestions();
       applyFilters(true);
       els.searchInput.focus();
     });
