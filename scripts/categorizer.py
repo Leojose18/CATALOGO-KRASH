@@ -90,13 +90,13 @@ RULES = [
         r"LAVADORA|SECADORA DE ROPA|LAVASECADORA|CENTRO DE LAVADO|LAVAVAJILLAS)\b"
     )),
 
-    # 7. Cocinas (EXCLUSIVAMENTE cocinas, topes de empotrar, fregaderos, griferías, campanas extractoras y hornos empotrables)
+    # 7. Cocinas (EXCLUSIVAMENTE cocinas, topes de empotrar, fregaderos, griferías de cocina, campanas extractoras y hornos empotrables)
     ("Cocinas", re.compile(
-        r"\b(COCINA A GAS|COCINA ELECTRICA|COCINA DE INDUCCION|COCINA D/PISO|COCINA DE PISO|COCINA \d|COCINA \d{2}|"
-        r"TOPE A GAS|TOPE DE COCINA|TOPE ELECTRICO|TOPE VITROCERAMICA|TOPE DE INDUCCION|TOPE EMPOTR|TOPE \d|"
-        r"HORNO EMPOTRABLE|HORNO DE EMPOTRAR|HORNO A GAS|HORNO ELECTRICO EMPOTR|HORNO EMPOTR|"
-        r"CAMPANA EXTRACTORA|CAMPANA DE COCINA|CAMPANA CHIMENEA|CAMPANA TIPO|CAMPANA \d|"
-        r"FREGADERO|LAVA COPAS|GRIFERIA|GRIFO)\b"
+        r"^(COCINA\b|ESTUFA\b|TOPE\b|HORNO\b.*(EMPOTR|GAS)|CAMPANA\b|EXTRACTOR D/GRASA|EXTRATOR DE GRASA|FREGADERO|KIT DE FREGADERO|GRIFO\b|GRIFERIA\b)|"
+        r"\b(TOPE DE COCINA|TOPE A GAS|TOPE ELECTRICO|TOPE VITROCERAMICA|TOPE DE INDUCCION|"
+        r"HORNO EMPOTRABLE|HORNO DE EMPOTRAR|HORNO DE GAS|HORNO A GAS|"
+        r"CAMPANA EXTRACTORA|CAMPANA DE COCINA|CAMPANA CHIMENEA|EXTRACTOR D/GRASA|EXTRATOR DE GRASA|"
+        r"FREGADERO|LAVA COPAS)\b"
     )),
 
     # 8. Ferretería (herramientas, hidrojets, bombas, estaciones de energía, lubricantes/aditivos, protectores voltaje, electricidad, cajas fuertes)
@@ -186,6 +186,9 @@ SUBPREFIX_FALLBACK = {
     "GAM": "Tecnología",
     "EMS": "Tecnología",
     "BLA": "Línea blanca",
+    "COCMAQ": "Línea blanca",
+    "COCREB": "Línea Hogar",
+    "COCMUE": "Hogar y Decoración",
     "COC": "Cocinas",
     "HOGOLL": "Línea Hogar",
     "HOGSAR": "Línea Hogar",
@@ -221,6 +224,18 @@ def classify_product(codigo: str, descripcion: str) -> str:
         return "Bodegón"
 
     # 2. Reglas especiales de alta prioridad para evitar colisiones entre categorías
+    if any(k in desc for k in ("ALFOMBRA", "LIMPION", "LIMPIADOR", "ORGANIZADOR", "GABINETE", "MUEBLE DE COCINA", "TIJERAS DE COCINA")):
+        return "Hogar y Decoración"
+
+    if "REBANADORA" in desc:
+        return "Línea Hogar"
+
+    if "MAQUINA PARA HACER HIELO" in desc or "FABRICADOR DE HIELO" in desc or "MAQUINA DE HIELO" in desc:
+        return "Línea blanca"
+
+    if "LAVAMANOS" in desc:
+        return "Hogar y Decoración"
+
     if "AIR FRIYER" in desc or "AIR FRYER" in desc:
         if "ALMOHADILLA" in desc or "MOLDE" in desc or "PAPEL" in desc:
             return "Hogar y Decoración"
