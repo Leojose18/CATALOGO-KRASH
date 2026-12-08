@@ -394,6 +394,18 @@
     }).format(val);
   }
 
+  function formatStockShort(stock) {
+    const qty = Math.floor(stock || 0);
+    if (qty <= 0) return "Agotado";
+    return qty > 10 ? "Disp. (+10)" : `Disp. (${qty})`;
+  }
+
+  function formatStockModal(stock) {
+    const qty = Math.floor(stock || 0);
+    if (qty <= 0) return "Agotado";
+    return qty > 10 ? "Disp. (+10)" : `${qty} unid. en stock`;
+  }
+
   function escapeHtml(str) {
     return String(str || "")
       .replace(/&/g, "&amp;")
@@ -771,7 +783,7 @@
         const thumb = p.img
           ? `<img src="${escapeHtml(getCardImageUrl(p.img))}" alt="" loading="lazy" />`
           : `<span class="sug-thumb-empty">SIN FOTO</span>`;
-        const stockText = p.s > 0 ? `Disp. (${Math.floor(p.s)})` : "Agotado";
+        const stockText = formatStockShort(p.s);
         html += `
           <button type="button" class="sug-item" role="option" data-sug-action="open" data-code="${escapeHtml(p.c)}">
             <span class="sug-thumb">${thumb}</span>
@@ -863,7 +875,7 @@
 
     const stockBadge =
       p.s > 0
-        ? `<span class="badge badge-stock-ok">Disp. (${Math.floor(p.s)})</span>`
+        ? `<span class="badge badge-stock-ok">${formatStockShort(p.s)}</span>`
         : `<span class="badge badge-stock-out">Agotado</span>`;
 
     const mediaHtml = p.img
@@ -983,7 +995,7 @@
 
     els.modalTitle.textContent = p.d;
     els.modalPrice.textContent = formatPrice(p.p);
-    els.modalStock.textContent = p.s > 0 ? `${Math.floor(p.s)} unid. en stock` : "Agotado";
+    els.modalStock.textContent = formatStockModal(p.s);
     els.modalModel.textContent = p.m || "—";
     els.modalCode.textContent = p.c || "—";
     els.modalCategory.textContent = p.cat || "—";
