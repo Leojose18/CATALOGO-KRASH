@@ -743,6 +743,8 @@
             const idxA = catA === -1 ? 999 : catA;
             const idxB = catB === -1 ? 999 : catB;
             if (idxA !== idxB) return idxA - idxB;
+            const imgDiff = (b.p.img ? 1 : 0) - (a.p.img ? 1 : 0);
+            if (imgDiff !== 0) return imgDiff;
             return a.p.d.localeCompare(b.p.d, "es");
           });
         }
