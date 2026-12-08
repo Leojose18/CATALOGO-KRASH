@@ -283,7 +283,7 @@ def download_and_optimize_internet_image(codigo: str, image_url: str) -> tuple[s
         raw = urllib.request.urlopen(req, timeout=15).read()
         with Image.open(io.BytesIO(raw)) as im:
             w, h = im.size
-            if w < 100 or h < 100:
+            if w < 280 or h < 280:
                 return codigo, None
             if im.mode in ("RGBA", "LA", "P"):
                 bg = Image.new("RGB", im.size, (255, 255, 255))
@@ -293,8 +293,8 @@ def download_and_optimize_internet_image(codigo: str, image_url: str) -> tuple[s
                 im = bg
             elif im.mode != "RGB":
                 im = im.convert("RGB")
-            im.thumbnail((640, 640), Image.Resampling.LANCZOS)
-            im.save(out_path, format="WEBP", quality=82, method=4)
+            im.thumbnail((1000, 1000), Image.Resampling.LANCZOS)
+            im.save(out_path, format="WEBP", quality=92, method=5)
         return codigo, rel_path
     except Exception:
         return codigo, None

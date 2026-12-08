@@ -41,10 +41,10 @@ RULES = [
 
     # 2. Video (TVs, soportes de TV, proyectores, TV Box, decodificadores)
     ("Video", re.compile(
-        r"\b(TELEVISOR|SMART TV|GOOGLE TV|ANDROID TV|QLED|OLED|UHD|LED \d{2}|"
+        r"(?:^LED \d{2}\b|\b(?:TELEVISOR|SMART TV|GOOGLE TV|ANDROID TV|QLED|OLED|UHD|LED \d{2}\s*(?:\"|''|PULG)|"
         r"BASE P/TV|BASE PARA TV|BASES PARA TV|SOPORTE P/TV|SOPORTE PARA TV|SOPORTE TV|"
         r"PROYECTOR|TV BOX|CHROMECAST|FIRE TV|ROKU|DECODIFICADOR|ANTENA TV|ANTENA HD|"
-        r"CONTROL REMOTO UNIVERSAL|CONTROL REMOTO P/TV|CABLE HDMI)\b"
+        r"CONTROL REMOTO UNIVERSAL|CONTROL REMOTO P/TV|CABLE HDMI)\b)"
     )),
 
     # 3. Audio (bocinas, cornetas, barras de sonido, audífonos, micrófonos, radios, amplificadores)
@@ -224,7 +224,7 @@ def classify_product(codigo: str, descripcion: str) -> str:
         return "Bodegón"
 
     # 2. Reglas especiales de alta prioridad para evitar colisiones entre categorías
-    if any(k in desc for k in ("ALFOMBRA", "LIMPION", "LIMPIADOR", "ORGANIZADOR", "GABINETE", "MUEBLE DE COCINA", "TIJERAS DE COCINA")):
+    if any(k in desc for k in ("ESPEJO", "ALFOMBRA", "LIMPION", "LIMPIADOR", "ORGANIZADOR", "GABINETE", "MUEBLE DE COCINA", "TIJERAS DE COCINA")):
         return "Hogar y Decoración"
 
     if "REBANADORA" in desc:
