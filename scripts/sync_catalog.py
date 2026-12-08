@@ -37,6 +37,10 @@ CACHE_DIR = REPO_ROOT / ".cache"
 
 CSV_FILE_ID = "1nxitwE3crrP7XPcf4qvWBzlCPawWOunb"
 DRIVE_IMAGES_FOLDER_ID = "1LeZ4u9NxIk5S_D5TlALZ3NUVqTuZZ4La"
+DRIVE_IMAGES_FOLDERS = [
+    ("CATALOGO FICHAS", "1LeZ4u9NxIk5S_D5TlALZ3NUVqTuZZ4La"),
+    ("IMAGENES CATALOGO", "1-hbGzlGZu6WQ5Q6oNLKIrjBTSwocF-DG"),
+]
 KRASH_SITEMAP_URL = "https://www.krash-depot.com/sitemap.xml"
 
 
@@ -89,36 +93,37 @@ def fetch_drive_image_index(use_cache: bool = False) -> list:
         print(f"Usando índice de Drive en caché ({cache_file})...")
         return json.loads(cache_file.read_text(encoding="utf-8"))
 
-    print("Indexando carpeta de imágenes en Google Drive...")
-    root_items = gdrive_ls(DRIVE_IMAGES_FOLDER_ID)
-    folders = [
-        x for x in root_items
-        if x.get("mimeType") == "application/vnd.google-apps.folder"
-        and "claude outputs" not in x.get("name", "").lower()
-    ]
-    # Ordenar de más reciente a más antigua para priorizar las fichas más nuevas
-    folders.sort(key=lambda x: x.get("modifiedTime", ""), reverse=True)
-
     all_images = []
-    for folder in folders:
-        imgs = walk_drive_images(folder["id"], folder["name"])
-        print(f"  - {folder['name']}: {len(imgs)} imágenes")
-        all_images.extend(imgs)
+    for label, root_id in DRIVE_IMAGES_FOLDERS:
+        print(f"Indexando carpeta de imágenes en Google Drive: {label} ({root_id})...")
+        root_items = gdrive_ls(root_id)
+        folders = [
+            x for x in root_items
+            if x.get("mimeType") == "application/vnd.google-apps.folder"
+            and "claude outputs" not in x.get("name", "").lower()
+        ]
+        # Ordenar de más reciente a más antigua para priorizar las fichas más nuevas
+        folders.sort(key=lambda x: x.get("modifiedTime", ""), reverse=True)
 
-    # También revisar si hay imágenes sueltas en la raíz
-    for it in root_items:
-        if it.get("mimeType", "").startswith("image/"):
-            all_images.append({
-                "id": it["id"],
-                "name": it["name"],
-                "mimeType": it["mimeType"],
-                "path": "",
-                "modifiedTime": it.get("modifiedTime", ""),
-            })
+        for folder in folders:
+            imgs = walk_drive_images(folder["id"], f"{label}/{folder['name']}")
+            print(f"  - {label}/{folder['name']}: {len(imgs)} imágenes")
+            all_images.extend(imgs)
+
+        # También revisar si hay imágenes sueltas en la raíz de la carpeta
+        for it in root_items:
+            if it.get("mimeType", "").startswith("image/"):
+                all_images.append({
+                    "id": it["id"],
+                    "name": it["name"],
+                    "mimeType": it["mimeType"],
+                    "path": label,
+                    "modifiedTime": it.get("modifiedTime", ""),
+                })
 
     CACHE_DIR.mkdir(parents=True, exist_ok=True)
     cache_file.write_text(json.dumps(all_images, indent=2, ensure_ascii=False), encoding="utf-8")
-    print(f"Total de imágenes indexadas en Drive: {len(all_images)}")
+    print(f"Total de imágenes indexadas en Drive (todas las carpetas): {len(all_images)}")
     return all_images
 
 
@@ -129,7 +134,7 @@ def build_drive_lookup(drive_images: list) -> dict:
         n = norm(stem)
         if n and n not in lookup:
             lookup[n] = img
-        # Manejar nombres compuestos como "PA 10DCS514_515.jpg"
+        # Manejar nombres compuestos con guion bajo como "PA 10DCS514_515.jpg"
         if "_" in stem:
             parts = stem.split("_")
             if len(parts) == 2 and 1 <= len(parts[1]) <= 4 and len(parts[0]) > len(parts[1]):
@@ -140,6 +145,13 @@ def build_drive_lookup(drive_images: list) -> dict:
                 np = norm(part)
                 if len(np) >= 5 and np not in lookup:
                     lookup[np] = img
+        # Manejar nombres con múltiples modelos separados por espacio como "W-1270  W-1070 W-8070 W-7070.jpg"
+        space_tokens = re.split(r"[\s,;]+", stem)
+        if len(space_tokens) >= 2:
+            for tok in space_tokens:
+                nt = norm(tok)
+                if len(nt) >= 4 and any(ch.isdigit() for ch in nt) and nt not in lookup:
+                    lookup[nt] = img
     return lookup
 
 
@@ -330,6 +342,8 @@ def main():
             drive_hit = drive_lookup.get(nmod)
             if not drive_hit and len(nmod) > 6:
                 drive_hit = drive_lookup.get(nmod[3:])
+        if not drive_hit and codigo:
+            drive_hit = drive_lookup.get(norm(codigo))
 
         web_url = None
         if drive_hit:
