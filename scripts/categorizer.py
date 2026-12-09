@@ -230,6 +230,12 @@ def classify_product(codigo: str, descripcion: str) -> str:
     if "REBANADORA" in desc:
         return "Línea Hogar"
 
+    if code == "BLAFAHFRIG002" or "FABRICADOR DE HIELO FRIGILUX 10KG" in desc:
+        return "Línea Hogar"
+
+    if code == "COCACCGAS014" or ("ADAPTADOR" in desc and ("WIFI" in desc or "WI-FI" in desc)):
+        return "Tecnología"
+
     if "MAQUINA PARA HACER HIELO" in desc or "FABRICADOR DE HIELO" in desc or "MAQUINA DE HIELO" in desc:
         return "Línea blanca"
 
@@ -311,7 +317,7 @@ SUBCATEGORY_RULES = {
         ("Cargadores y Tacos", re.compile(r"\b(CARGADOR|TACO|CUBO|MAGSAFE)\b")),
         ("Cables USB y Datos", re.compile(r"\b(CABLE)\b")),
         ("Cámaras de Seguridad", re.compile(r"\b(CAMARA|TAPO|EZVIZ|CCTV|DVR|NVR|WEBCAM)\b")),
-        ("Redes y Wi-Fi", re.compile(r"\b(ROUTER|MODEM|REPETIDOR|EXTENSOR|SWITCH|ACCESS POINT|ADAPTADOR USB|ADAPTADOR WI-?FI|TARJETA DE RED)\b")),
+        ("Redes y Wi-Fi", re.compile(r"\b(ROUTER|MODEM|REPETIDOR|EXTENSOR|SWITCH|ACCESS POINT|ADAPTADOR USB|ADAPTADOR (?:PARA SISTEMA )?WI-?FI|TARJETA DE RED)\b")),
         ("Laptops y Tablets", re.compile(r"\b(LAPTOP|NOTEBOOK|COMPUTADOR|ALL IN ONE|DESKTOP|MINI PC|TABLET|IPAD|MONITOR)\b")),
         ("Power Banks y Baterías", re.compile(r"\b(POWER BANK|POWERBANK|BATERIA|UPS)\b")),
         ("Estabilizadores y Soportes", re.compile(r"\b(ESTABILIZADOR|GIMBAL|TRIPODE|BASE DE CARRO|BASE DE MOTOCICLETA|SOPORTE|SELFIE|ARO DE LUZ)\b")),
