@@ -252,10 +252,11 @@ def classify_product(codigo: str, descripcion: str) -> str:
     if "LAVAMANOS" in desc:
         return "Hogar y Decoración"
 
-    if "AIR FRIYER" in desc or "AIR FRYER" in desc:
+    if "AIR FRIYER" in desc or "AIR FRYER" in desc or "FREIDORA DE AIRE" in desc:
         if "ALMOHADILLA" in desc or "MOLDE" in desc or "PAPEL" in desc:
             return "Hogar y Decoración"
-        return "Línea Hogar"
+        if not re.search(r"\b(?:60|90)\s*CM\b|EMPOTR", desc):
+            return "Línea Hogar"
 
     if "EXTRACTOR DE JUGO" in desc or "CAFETERA" in desc:
         return "Línea Hogar"
@@ -368,11 +369,14 @@ SUBCATEGORY_RULES = {
         ("Cuidado Personal", re.compile(r"\b(SECADOR|PLANCHA DE CABELLO|PLANCHA P/CABELLO|RIZADOR|CEPILLO SECADOR|CEPILLO ALISADOR|AFEITADORA|BARBERA|CORTADORA DE CABELLO|RECORTADORA|TRIMMER|DEPILADORA|BALANZA|PESO|MASAJEADOR|TENSIOMETRO|NEBULIZADOR)\b")),
         ("Licuadoras y Batidoras", re.compile(r"\b(LICUADORA|BATIDORA|PROCESADOR|PICATODO|EXTRACTOR DE JUGO|EXPRIMIDOR)\b")),
         ("Cafeteras y Teteras", re.compile(r"\b(CAFETERA|TETERA|HERVIDOR|ESPUMADOR|COLADOR)\b")),
-        ("Freidoras y Hornos", re.compile(r"\b(FREIDORA|AIR FRYER|MICROONDAS|HORNO|TOSTADORA|SANDWICHERA|WAFLERA|ASADOR|PARRILLERA)\b")),
+        ("Hornos Microondas", re.compile(r"\bMICROONDAS?\b")),
+        ("Hornos de Mesa", re.compile(r"\b(HORNOS?|TOSTA\s*HORNOS?|PUERTA\s+FRANCESA)\b")),
+        ("Freidoras", re.compile(r"\b(FREIDORAS?|AIR\s*FRI?YER)\b")),
+        ("Sandwicheras, Tostadoras y Parrilleras", re.compile(r"\b(SANDWICHERAS?|WAFLERAS?|PRO-TOSTADORAS?|TOSTADORAS?|TOSTADOR\s+ELECTRICO|PARRILLERAS?|PARRILLAS?|ASADOR)\b")),
         ("Planchas y Vaporizadores", re.compile(r"\b(PLANCHA DE VAPOR|PLANCHA SECA|PLANCHA DE ROPA|VAPORIZADOR|PLANCHA\b)")),
         ("Aspiradoras y Limpieza", re.compile(r"\b(ASPIRADORA|LIMPIADOR|MAQUINA DE COSER)\b")),
         ("Ventiladores y Climatización", re.compile(r"\b(VENTILADOR|ABANICO|CIRCULADOR|ENFRIADOR DE AIRE|HUMIDIFICADOR|DESHUMIDIFICADOR|CALENTADOR DE AGUA|DUCHA ELECTRICA)\b")),
-        ("Ollas y Baterías", re.compile(r"\b(OLLA|OLLAS|SARTEN|CALDERO|BATERIA DE COCINA|ARROCERA|MULTICOOKER|BUDARE|WOK)\b")),
+        ("Ollas y Baterías", re.compile(r"\b(OLLA\b(?!\s+FREIDORA)|OLLAS|SARTEN|CALDERO|BATERIA DE COCINA|ARROCERA|MULTICOOKER|BUDARE|WOK)\b")),
     ],
     "Ferretería": [
         ("Protectores de Voltaje", VOLTAGE_PROTECTOR_RE),
