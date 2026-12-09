@@ -63,3 +63,18 @@ Para evitar fotos cruzadas, modelos mal emparejados, marcas/colores incompatible
 2. Si aún no existe foto correcta, agrega el código en `data/image_overrides.json` bajo `blocked_codes` con el motivo.
 3. Ejecuta `python3 scripts/audit_images.py --fix` seguido de `python3 scripts/audit_images.py --strict --check-cat` para verificar **0 errores** antes de publicar.
 
+## Sincronización Diaria de Imágenes desde Google Drive
+
+El workflow `.github/workflows/daily-sync-drive-images.yml` ejecuta `scripts/sync_drive_images_ci.py` **todos los días a las 6:00 AM hora Venezuela (10:00 UTC)** (y también puede lanzarse manualmente desde la pestaña **Actions** en GitHub) para indexar `CATALOGO FICHAS` e `IMAGENES CATALOGO`, descargar únicamente imágenes nuevas en WebP, auditarlas con `audit_images.py --strict` y publicarlas automáticamente.
+
+### Configuración de credenciales en GitHub (una sola vez)
+Como ambas carpetas de Drive son privadas, agrega en el repositorio (**Settings → Secrets and variables → Actions**) **una** de estas opciones:
+
+- **Opción A — OAuth2 (recomendada si `CATALOGO FICHAS` es compartida por terceros):**
+  - `GDRIVE_CLIENT_ID`, `GDRIVE_CLIENT_SECRET` y `GDRIVE_REFRESH_TOKEN` (con alcance `https://www.googleapis.com/auth/drive.readonly`).
+- **Opción B — Cuenta de Servicio (Service Account):**
+  - `GDRIVE_SERVICE_ACCOUNT_JSON` (JSON completo de la cuenta de servicio de Google Cloud con Drive API habilitada) y compartir las carpetas de Drive con el correo de la cuenta de servicio en modo *Lector*.
+- **Opción C — API Key (solo si las carpetas se comparten como públicas con enlace):**
+  - `GDRIVE_API_KEY`.
+
+
