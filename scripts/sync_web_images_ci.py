@@ -29,6 +29,7 @@ from audit_images import (
     CATALOG_JSON,
     INTERNET_IMAGES_JSON,
     audit_catalog,
+    build_model_index,
     is_placeholder_product,
     load_image_overrides,
     recompute_stats,
@@ -103,6 +104,7 @@ def main() -> int:
     verified_overrides = overrides.get("verified_overrides", {})
     blocked_codes = overrides.get("blocked_codes", {})
     all_codes = {norm(p.get("c", "")) for p in products if p.get("c")}
+    model_to_codes = build_model_index(products)
 
     try:
         sitemap_urls = fetch_krash_sitemap(use_cache=args.use_cache)
@@ -126,7 +128,9 @@ def main() -> int:
         if not web_url:
             continue
 
-        ok, _ = validate_web_match(code, desc, modelo, web_url, all_codes, overrides)
+        ok, _ = validate_web_match(
+            code, desc, modelo, web_url, all_codes, overrides, model_to_codes=model_to_codes
+        )
         if not ok:
             rejected += 1
             continue

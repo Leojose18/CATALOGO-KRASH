@@ -220,6 +220,21 @@ def validate_drive_match(
     return True, "OK"
 
 
+def build_model_index(products: list[dict]) -> dict[str, set[str]]:
+    idx: dict[str, set[str]] = defaultdict(set)
+    for p in products:
+        code = p.get("c") or p.get("CODIGO") or ""
+        nm = norm_code(p.get("m") or p.get("MODELO") or "")
+        if nm and len(nm) >= 5 and any(ch.isalpha() for ch in nm) and any(ch.isdigit() for ch in nm) and not is_barcode(nm):
+            idx[nm].add(code)
+    return idx
+
+
+def _norm_web_image_stem(img_url: str) -> str:
+    fname = (img_url or "").rsplit("/", 1)[-1]
+    return re.sub(r"-[0-9A-Z]{20,}(?=\.[a-zA-Z0-9]+$)", "", fname).lower()
+
+
 def validate_web_match(
     codigo: str,
     desc: str,
@@ -227,6 +242,7 @@ def validate_web_match(
     url: str,
     all_codes: set[str] | None = None,
     overrides: dict | None = None,
+    model_to_codes: dict[str, set[str]] | None = None,
 ) -> tuple[bool, str]:
     overrides = overrides or load_image_overrides()
     if codigo in overrides.get("blocked_codes", {}):
@@ -242,6 +258,7 @@ def validate_web_match(
 
     segs = [norm_code(s) for s in slug.split("-") if s]
     ncode = norm_code(codigo)
+    nmod = norm_code(modelo)
     last_seg = segs[-1] if segs else ""
 
     if all_codes and last_seg in all_codes and last_seg != ncode:
@@ -253,6 +270,20 @@ def validate_web_match(
 
     if not slug_matches_product(slug, codigo, modelo):
         return False, f"WEB_SLUG_MODEL_MISMATCH({modelo} not in {slug})"
+
+    # Bloquear colisión por typo de SKU en la web: si el modelo propio NO está en el slug
+    # pero el slug contiene explícitamente el modelo de OTRO artículo distinto.
+    if model_to_codes and nmod and not is_barcode(nmod) and len(nmod) >= 4:
+        own_in_slug = nmod in segs or any(
+            "".join(segs[i:j]) == nmod
+            for i in range(len(segs))
+            for j in range(i + 1, min(len(segs) + 1, i + 5))
+        )
+        if not own_in_slug:
+            for seg in segs:
+                owners = model_to_codes.get(seg)
+                if owners and codigo not in owners and not seg.startswith(nmod):
+                    return False, f"WEB_SLUG_OTHER_MODEL_COLLISION({seg})"
 
     p_brands = extract_brands(desc)
     s_brands = extract_brands(slug)
@@ -320,6 +351,7 @@ def audit_catalog(
     blocked = overrides.get("blocked_codes", {})
     verified = overrides.get("verified_overrides", {})
     all_codes = {norm_code(p.get("c", "")) for p in products if p.get("c")}
+    model_to_codes = build_model_index(products)
 
     issues: list[dict] = []
     by_img: dict[str, list[dict]] = defaultdict(list)
@@ -449,7 +481,9 @@ def audit_catalog(
                     })
 
         elif src == "web":
-            ok, reason = validate_web_match(code, desc, modelo, url, all_codes, overrides)
+            ok, reason = validate_web_match(
+                code, desc, modelo, url, all_codes, overrides, model_to_codes=model_to_codes
+            )
             if not ok:
                 issues.append({
                     "severity": "ERROR",
@@ -500,6 +534,30 @@ def audit_catalog(
                 "code": ps[0]["c"],
                 "desc": ps[0]["d"],
                 "detail": f"Imagen {img} compartida entre categorías {cats}: {codes_str}",
+            })
+
+    # 6. Bloqueo de fotos web repetidas entre tipos de producto distintos (ej. CAMA vs ARMARIO)
+    web_by_stem: dict[str, list[dict]] = defaultdict(list)
+    for p in products:
+        if p.get("src") == "web" and p.get("img"):
+            stem = _norm_web_image_stem(p["img"])
+            if stem:
+                web_by_stem[stem].append(p)
+
+    for stem, ps in web_by_stem.items():
+        if len(ps) <= 1:
+            continue
+        if all(p.get("c") in allowed or p.get("c") in verified for p in ps):
+            continue
+        first_nouns = {norm_text(p.get("d", "")).split()[0] for p in ps if norm_text(p.get("d", ""))}
+        if len(first_nouns) > 1:
+            codes_str = ", ".join(f"{p['c']} ({p['m']}: {p['d'][:35]})" for p in ps)
+            issues.append({
+                "severity": "ERROR",
+                "rule": "SHARED_WEB_IMAGE_CONFLICT",
+                "code": ps[0]["c"],
+                "desc": ps[0]["d"],
+                "detail": f"Mismo archivo web '{stem}' asignado a productos distintos ({sorted(first_nouns)}): {codes_str}",
             })
 
     return issues

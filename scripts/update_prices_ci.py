@@ -230,6 +230,8 @@ def main() -> int:
                     if len(joined) >= 5 and joined not in by_joined:
                         by_joined[joined] = cand_u
 
+        from audit_images import build_model_index
+        model_to_codes = build_model_index(parsed)
         matched_by_code = {}
         for item in unresolved_items:
             ncode = norm(item["c"])
@@ -240,7 +242,9 @@ def main() -> int:
             if not u and nmod and len(nmod) >= 5:
                 u = by_seg.get(nmod) or by_joined.get(nmod)
             if u:
-                ok, _ = validate_web_match(item["c"], item["d"], item["m"], u, all_codes, overrides)
+                ok, _ = validate_web_match(
+                    item["c"], item["d"], item["m"], u, all_codes, overrides, model_to_codes=model_to_codes
+                )
                 if ok:
                     matched_by_code[item["c"]] = u
 

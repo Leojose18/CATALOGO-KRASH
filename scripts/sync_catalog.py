@@ -404,6 +404,8 @@ def main():
     verified_overrides = overrides.get("verified_overrides", {})
     blocked_codes = overrides.get("blocked_codes", {})
     all_codes = {norm(r.get("CODIGO") or "") for r in rows if (r.get("CODIGO") or "").strip()}
+    from audit_images import build_model_index
+    model_to_codes = build_model_index(rows)
     drive_by_id = {d["id"]: d for d in drive_images}
 
     matched_web_urls = set()
@@ -435,7 +437,9 @@ def main():
             if not web_url and nmod and len(nmod) >= 5:
                 web_url = site_by_seg.get(nmod) or site_by_joined.get(nmod)
             if web_url:
-                ok, _ = validate_web_match(codigo, desc, modelo, web_url, all_codes, overrides)
+                ok, _ = validate_web_match(
+                    codigo, desc, modelo, web_url, all_codes, overrides, model_to_codes=model_to_codes
+                )
                 if ok:
                     matched_web_urls.add(web_url)
                 else:
