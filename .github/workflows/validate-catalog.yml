@@ -1,0 +1,39 @@
+name: Validar integridad de imágenes y catálogo
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "data/**"
+      - "assets/products/**"
+      - "scripts/**"
+      - "app.js"
+      - "index.html"
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repositorio
+        uses: actions/checkout@v4
+
+      - name: Configurar Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Configurar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Validar sintaxis de scripts Python y app.js
+        run: |
+          python3 -m py_compile scripts/*.py
+          node --check app.js
+
+      - name: Auditar integridad de imágenes y categorías (modo estricto)
+        run: python3 scripts/audit_images.py --strict --check-cat

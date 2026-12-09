@@ -19,6 +19,12 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timezone
 from pathlib import Path
 
+from audit_images import (
+    audit_catalog,
+    load_image_overrides,
+    recompute_stats,
+    validate_web_match,
+)
 from categorizer import classify_product, classify_subcategory
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -134,6 +140,10 @@ def main() -> int:
         prev_products = prev_data.get("products", [])
 
     # Preservar imágenes ya resueltas por código (y respaldo por modelo solo para códigos realmente nuevos)
+    overrides = load_image_overrides()
+    verified_overrides = overrides.get("verified_overrides", {})
+    blocked_codes = overrides.get("blocked_codes", {})
+
     prev_codes = {p["c"] for p in prev_products}
     img_by_code = {}
     img_by_model = {}
@@ -148,6 +158,7 @@ def main() -> int:
 
     rows = download_csv()
     print(f"CSV descargado: {len(rows)} filas.")
+    all_codes = {norm(r.get("CODIGO") or "") for r in rows if (r.get("CODIGO") or "").strip()}
 
     # Identificar artículos nuevos sin imagen previa para consultar krash-depot.com
     parsed = []
@@ -163,14 +174,19 @@ def main() -> int:
 
         nmod = norm(modelo)
         is_placeholder = "STOCK POR RECIBIR" in desc.upper()
-        if is_placeholder:
+        override_entry = verified_overrides.get(codigo)
+        is_blocked = codigo in blocked_codes and not override_entry
+
+        if override_entry:
+            existing_img = {k: override_entry[k] for k in ("img", "src", "url") if override_entry.get(k)}
+        elif is_placeholder or is_blocked:
             existing_img = None
         elif codigo in prev_codes:
             existing_img = img_by_code.get(codigo)
         else:
             existing_img = img_by_code.get(codigo) or (img_by_model.get(nmod) if nmod else None)
 
-        if not existing_img and not is_placeholder and nmod and len(nmod) >= 4:
+        if not existing_img and not is_placeholder and not is_blocked and nmod and len(nmod) >= 4:
             new_models_to_lookup.add(nmod)
 
         cat = classify_product(codigo, desc)
@@ -184,6 +200,7 @@ def main() -> int:
             "sub": classify_subcategory(cat, codigo, desc),
             "nmod": nmod,
             "img_meta": existing_img,
+            "is_blocked": is_blocked or is_placeholder,
         })
 
     # Solo consultar sitemap si hay artículos nuevos sin imagen previa
@@ -224,35 +241,26 @@ def main() -> int:
 
     # Cargar promociones activas desde data/promociones.json
     promo_map = {}
-    promo_meta = None
     promo_file = DATA_DIR / "promociones.json"
     if promo_file.exists():
         promo_data = json.loads(promo_file.read_text(encoding="utf-8"))
-        promo_meta = {
-            "campaign": promo_data.get("campaign", "Promociones"),
-            "start": promo_data.get("start", ""),
-            "end": promo_data.get("end", ""),
-        }
         for m_key, m_price in (promo_data.get("items") or {}).items():
             nk = norm(m_key)
             if nk:
                 promo_map[nk] = round(float(m_price), 2)
 
     products = []
-    stats = {
-        "total": 0,
-        "inStock": 0,
-        "withDriveImage": 0,
-        "withWebImage": 0,
-        "withInternetImage": 0,
-        "withImage": 0,
-        "inStockWithImage": 0,
-        "promos": 0,
-    }
     cat_counts = {}
 
     for item in parsed:
-        meta = item["img_meta"] or web_new_imgs.get(item["nmod"])
+        meta = item["img_meta"]
+        if not meta and not item["is_blocked"]:
+            cand = web_new_imgs.get(item["nmod"])
+            if cand and cand.get("url"):
+                ok, _ = validate_web_match(item["c"], item["d"], item["m"], cand["url"], all_codes, overrides)
+                if ok:
+                    meta = cand
+
         entry = {
             "c": item["c"],
             "d": item["d"],
@@ -264,31 +272,26 @@ def main() -> int:
         }
         if item["nmod"] and item["nmod"] in promo_map:
             entry["promo"] = promo_map[item["nmod"]]
-            stats["promos"] += 1
-        src = "none"
         if meta and meta.get("img"):
             entry.update(meta)
-            src = meta.get("src", "drive")
-
-        stats["total"] += 1
-        if item["s"] > 0:
-            stats["inStock"] += 1
-        if src == "drive":
-            stats["withDriveImage"] += 1
-            stats["withImage"] += 1
-        elif src == "web":
-            stats["withWebImage"] += 1
-            stats["withImage"] += 1
-        elif src == "internet":
-            stats["withInternetImage"] += 1
-            stats["withImage"] += 1
-        if item["s"] > 0 and src != "none":
-            stats["inStockWithImage"] += 1
 
         cat_counts[item["cat"]] = cat_counts.get(item["cat"], 0) + 1
         products.append(entry)
 
+    # Auditoría automática pre-publicación (limpia cualquier conflicto detectado)
+    inet_file = DATA_DIR / "internet_images.json"
+    inet_catalog = json.loads(inet_file.read_text(encoding="utf-8")) if inet_file.exists() else {}
+    audit_issues = audit_catalog(products, inet_catalog=inet_catalog, overrides=overrides, check_files=True)
+    if audit_issues:
+        print(f"[GUARDIAN] Limpiando {len(audit_issues)} conflictos de imagen detectados antes de publicar...")
+        bad_codes = {it["code"] for it in audit_issues}
+        for p in products:
+            if p["c"] in bad_codes and p["c"] not in verified_overrides:
+                for k in ("img", "src", "gal", "url"):
+                    p.pop(k, None)
+
     products.sort(key=lambda x: (0 if x["s"] > 0 else 1, 0 if x.get("img") else 1, x["d"]))
+    stats = recompute_stats(products)
 
     # Verificar si hubo cambios reales respecto al catálogo actual
     if products == prev_products:

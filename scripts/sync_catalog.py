@@ -26,6 +26,13 @@ from datetime import datetime, timezone
 from pathlib import Path
 from PIL import Image
 
+from audit_images import (
+    audit_catalog,
+    load_image_overrides,
+    recompute_stats,
+    validate_drive_match,
+    validate_web_match,
+)
 from categorizer import classify_product, classify_subcategory
 
 Image.MAX_IMAGE_PIXELS = None
@@ -361,9 +368,16 @@ def main():
         if len(last_seg) >= 4 and last_seg not in site_by_last:
             site_by_last[last_seg] = u
 
-    # Paso 1: Emparejar cada artículo con Drive o con krash-depot.com
+    # Paso 1: Emparejar cada artículo con Drive o con krash-depot.com (validado por audit_images)
+    overrides = load_image_overrides()
+    verified_overrides = overrides.get("verified_overrides", {})
+    blocked_codes = overrides.get("blocked_codes", {})
+    all_codes = {norm(r.get("CODIGO") or "") for r in rows if (r.get("CODIGO") or "").strip()}
+    drive_by_id = {d["id"]: d for d in drive_images}
+
     matched_drive_files = {}  # file_id -> img_meta
     matched_web_urls = set()
+    rejected_matches = 0
     preliminary = []
 
     for r in rows:
@@ -379,20 +393,27 @@ def main():
         nmod = norm(modelo)
         ncode = norm(codigo)
         is_placeholder = "STOCK POR RECIBIR" in desc.upper()
+        override_entry = verified_overrides.get(codigo)
+        is_blocked = codigo in blocked_codes and not override_entry
 
         drive_hit = None
-        if not is_placeholder:
+        if not is_placeholder and not is_blocked and not override_entry:
             if nmod:
                 drive_hit = drive_lookup.get(nmod)
                 if not drive_hit and nmod.startswith("KIT") and len(nmod) > 7:
                     drive_hit = drive_lookup.get(nmod[3:])
             if not drive_hit and ncode:
                 drive_hit = drive_lookup.get(ncode)
+            if drive_hit:
+                ok, _ = validate_drive_match(codigo, desc, modelo, category, drive_hit, overrides)
+                if not ok:
+                    drive_hit = None
+                    rejected_matches += 1
 
         web_url = None
         if drive_hit:
             matched_drive_files[drive_hit["id"]] = drive_hit
-        elif not is_placeholder and nmod:
+        elif not is_placeholder and not is_blocked and not override_entry and nmod:
             web_url = site_by_last.get(ncode) or site_by_last.get(nmod)
             if not web_url and len(nmod) >= 5:
                 for u, slug, nslug in site_slugs:
@@ -413,7 +434,12 @@ def main():
                     if web_url:
                         break
             if web_url:
-                matched_web_urls.add(web_url)
+                ok, _ = validate_web_match(codigo, desc, modelo, web_url, all_codes, overrides)
+                if ok:
+                    matched_web_urls.add(web_url)
+                else:
+                    web_url = None
+                    rejected_matches += 1
 
         preliminary.append({
             "codigo": codigo,
@@ -425,7 +451,11 @@ def main():
             "sub": classify_subcategory(category, codigo, desc),
             "drive_hit": drive_hit,
             "web_url": web_url,
+            "override": override_entry,
+            "is_blocked": is_blocked,
         })
+    if rejected_matches:
+        print(f"Coincidencias rechazadas por guardián de imágenes: {rejected_matches}")
 
     print(f"Coincidencias en Drive (archivos únicos): {len(matched_drive_files)}")
     print(f"Coincidencias de respaldo en krash-depot.com (URLs únicas): {len(matched_web_urls)}")
@@ -474,7 +504,7 @@ def main():
 
     inet_to_download = {}
     for item in preliminary:
-        if not item["drive_hit"] and not item["web_url"]:
+        if not item["drive_hit"] and not item["web_url"] and not item["override"] and not item["is_blocked"]:
             entry = inet_catalog.get(item["codigo"])
             if entry and entry.get("image_url"):
                 inet_to_download[item["codigo"]] = entry
@@ -509,16 +539,6 @@ def main():
 
     # Paso 4: Construir data/catalog.json compacto
     products = []
-    stats = {
-        "total": 0,
-        "inStock": 0,
-        "withDriveImage": 0,
-        "withWebImage": 0,
-        "withInternetImage": 0,
-        "withImage": 0,
-        "inStockWithImage": 0,
-        "promos": 0,
-    }
     cat_counts = {}
 
     for item in preliminary:
@@ -527,7 +547,11 @@ def main():
         src = "none"
         web_link = ""
 
-        if item["drive_hit"]:
+        if item["override"]:
+            img = item["override"].get("img", "")
+            src = item["override"].get("src", "internet") if img else "none"
+            web_link = item["override"].get("url", "")
+        elif item["drive_hit"]:
             local_rel = drive_local_paths.get(item["drive_hit"]["id"])
             if local_rel:
                 img = local_rel
@@ -544,21 +568,6 @@ def main():
             src = "internet"
             web_link = inet_to_download[item["codigo"]].get("page_url", "")
 
-        stats["total"] += 1
-        if item["stock"] > 0:
-            stats["inStock"] += 1
-        if src == "drive":
-            stats["withDriveImage"] += 1
-            stats["withImage"] += 1
-        elif src == "web":
-            stats["withWebImage"] += 1
-            stats["withImage"] += 1
-        elif src == "internet":
-            stats["withInternetImage"] += 1
-            stats["withImage"] += 1
-        if item["stock"] > 0 and src != "none":
-            stats["inStockWithImage"] += 1
-
         cat_counts[item["category"]] = cat_counts.get(item["category"], 0) + 1
 
         entry = {
@@ -573,7 +582,6 @@ def main():
         nmod = norm(item["modelo"])
         if nmod and nmod in promo_map:
             entry["promo"] = promo_map[nmod]
-            stats["promos"] += 1
         if img:
             entry["img"] = img
             entry["src"] = src
@@ -583,8 +591,25 @@ def main():
             entry["url"] = web_link
         products.append(entry)
 
+    # Paso 5: Auditoría automática pre-publicación (limpia cualquier conflicto residual)
+    audit_issues = audit_catalog(
+        products,
+        inet_catalog=inet_catalog,
+        drive_by_id=drive_by_id,
+        overrides=overrides,
+        check_files=True,
+    )
+    if audit_issues:
+        print(f"[GUARDIAN] Limpiando {len(audit_issues)} conflictos detectados antes de publicar...")
+        bad_codes = {it["code"] for it in audit_issues}
+        for p in products:
+            if p["c"] in bad_codes and p["c"] not in verified_overrides:
+                for k in ("img", "src", "gal", "url"):
+                    p.pop(k, None)
+
     # Ordenar por defecto: con stock y foto primero, luego por descripción
     products.sort(key=lambda x: (0 if x["s"] > 0 else 1, 0 if x.get("img") else 1, x["d"]))
+    stats = recompute_stats(products)
 
     catalog = {
         "meta": {

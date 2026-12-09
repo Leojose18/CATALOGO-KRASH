@@ -27,6 +27,9 @@ jobs:
       - name: Sincronizar CSV desde Google Drive
         run: python3 scripts/update_prices_ci.py
 
+      - name: Auditar integridad de imágenes y categorías
+        run: python3 scripts/audit_images.py --strict --check-cat
+
       - name: Publicar cambios si hubo actualizaciones
         run: |
           if git diff --quiet data/catalog.json; then

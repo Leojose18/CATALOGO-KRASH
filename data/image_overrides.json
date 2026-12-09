@@ -1,0 +1,36 @@
+{
+  "_doc": "Registro oficial de excepciones, bloqueos y fotos verificadas manualmente para el proceso de integridad de imágenes del Catálogo Krash Depot.",
+  "verified_overrides": {
+    "TELTELOPP235": {
+      "img": "assets/products/inet_TELTELOPP235.webp",
+      "src": "internet",
+      "url": "https://www.samsung.com/us/mobile-accessories/25w-pd-power-adapter-with-usb-c-cable-black-sku-ep-t2510xbegus/",
+      "reason": "Foto oficial HD Samsung EP-T2510XBEGUS (25W negro con cable Type-C); evita colisión con VC-2510 en Drive."
+    },
+    "TELTELOPP316": {
+      "img": "assets/products/inet_TELTELOPP314.webp",
+      "src": "internet",
+      "url": "https://www.mediamarkt.de/de/product/_xiaomi-redmi-17-128-gb-black-dual-sim-3059928.html",
+      "reason": "Foto negra verificada de Xiaomi Redmi 17; evita colisión con variante Deep Blue que comparte modelo en ERP."
+    }
+  },
+  "blocked_codes": {
+    "LENACCMAY158": "El modelo 705003751 colisiona con plato individual 705003751PLMED en krash-depot.com.",
+    "COMLECTBK003": "Modelo genérico TIMBREINT colisiona con TP-Link Tapo D210 sin pantalla.",
+    "COCGRIGAS087": "Modelo GIRONA (Inox Brush) colisiona con variante GIRONAG (Dorado).",
+    "LENACCMAY127": "Modelo 705104640 (Gris/Negro) colisiona con variante Marrón en krash-depot.com.",
+    "BODGSNKSBODG064": "Código de barras 7702993010648 duplicado en ERP con Trululu Aros."
+  },
+  "blocked_drive_ids": [],
+  "allowed_exceptions": {
+    "CARBOCNEM007": "Descripción ERP dice SANKEY por error de digitación, pero el código CARBOCNEM007 y modelo MC36512 corresponden a bocina Mica.",
+    "COCACCGAS014": "Ubicado en carpeta LINEA COCINA/AIRES ACONDICIONADO en Drive pero clasificado en Tecnología por solicitud oficial.",
+    "EMRASRE020": "Modelo 8358208 corresponde exactamente al slug con cero inicial 08358208 (Wahl Designer).",
+    "EMRASRE023": "Modelo 9653708 corresponde exactamente al slug con cero inicial 09653708 (Wahl Pet Clipper).",
+    "COCTENEM001": "Modelo LT2314 comparte ficha válida con variante LT2314NV (misma estufa eléctrica Lotus 1 quemador).",
+    "VIDLEDKDK003": "Modelo 75SVA1003B comparte ficha válida con variante 75SVA1003BTQ (TV 75 Kodak Google TV).",
+    "LENCANNEM004": "Canasta 54L Julie (1421WL) comparte ficha válida con 1421WLBUNDLE.",
+    "LENALMKEN025": "Cojín Estrella Azul 44x44cm (P1953002) comparte ficha válida con set SETP1953002.",
+    "CARBOCNEM011": "Bocina Mica MC611312 comparte ficha válida con variante MC611312FB."
+  }
+}
