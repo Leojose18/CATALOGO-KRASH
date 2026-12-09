@@ -227,6 +227,18 @@ def fetch_krash_sitemap(use_cache: bool = False) -> list:
     return urls
 
 
+GENERIC_WEB_BANNER_RE = re.compile(r"(?:somos-krash-depot|envio-gratis|logo)", re.I)
+
+
+def _expand_og_image_candidates(raw_content: str) -> list[str]:
+    parts = []
+    for chunk in (raw_content or "").split("|"):
+        u = re.sub(r"^(?:%20|\s)+|(?:%20|\s)+$", "", chunk.strip())
+        if u.startswith("http") and not GENERIC_WEB_BANNER_RE.search(u) and not is_non_front_image(u):
+            parts.append(u)
+    return parts
+
+
 def scrape_krash_product_images(url: str) -> list:
     try:
         req = urllib.request.Request(
@@ -234,20 +246,20 @@ def scrape_krash_product_images(url: str) -> list:
             headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"},
         )
         html = urllib.request.urlopen(req, timeout=15).read().decode("utf-8", errors="replace")
-        # Extraer og:image en orden, eliminando duplicados y vistas laterales/traseras
+        # Extraer og:image en orden, separando URLs concatenadas con '|' y excluyendo banners genéricos o vistas laterales/traseras
         imgs = []
         seen = set()
         for m in re.finditer(r'<meta[^>]+property=["\']og:image["\'][^>]+content=["\']([^"\']+)["\']', html, re.I):
-            u = m.group(1).strip()
-            if u and u not in seen and "logo" not in u.lower() and not is_non_front_image(u):
-                seen.add(u)
-                imgs.append(u)
-        if not imgs:
-            for m in re.finditer(r'<meta[^>]+content=["\']([^"\']+)["\'][^>]+property=["\']og:image["\']', html, re.I):
-                u = m.group(1).strip()
-                if u and u not in seen and "logo" not in u.lower() and not is_non_front_image(u):
+            for u in _expand_og_image_candidates(m.group(1)):
+                if u not in seen:
                     seen.add(u)
                     imgs.append(u)
+        if not imgs:
+            for m in re.finditer(r'<meta[^>]+content=["\']([^"\']+)["\'][^>]+property=["\']og:image["\']', html, re.I):
+                for u in _expand_og_image_candidates(m.group(1)):
+                    if u not in seen:
+                        seen.add(u)
+                        imgs.append(u)
         imgs.sort(key=front_image_priority)
         return imgs
     except Exception:

@@ -12,6 +12,11 @@
       "src": "internet",
       "url": "https://www.mediamarkt.de/de/product/_xiaomi-redmi-17-128-gb-black-dual-sim-3059928.html",
       "reason": "Foto negra verificada de Xiaomi Redmi 17; evita colisión con variante Deep Blue que comparte modelo en ERP."
+    },
+    "LENMUEBAZ006": {
+      "img": "assets/products/1s34UeLF3LATMJZaK7xdJY5Ek6nKly8zf.webp",
+      "src": "drive",
+      "reason": "Foto oficial en tienda de CAMA 140X190 BROWN/MARRON FULL (P1078HLR50F) desde Google Drive; evita foto errada de armario de tela publicada en krash-depot.com."
     }
   },
   "blocked_codes": {

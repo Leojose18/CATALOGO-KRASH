@@ -115,6 +115,9 @@ def front_image_priority(text: str) -> int:
     return 1
 
 
+GENERIC_WEB_BANNER_RE = re.compile(r"(?:somos-krash-depot|envio-gratis|logo)", re.I)
+
+
 def scrape_og_images(url: str) -> list[str]:
     try:
         req = urllib.request.Request(
@@ -125,10 +128,11 @@ def scrape_og_images(url: str) -> list[str]:
         imgs = []
         seen = set()
         for m in re.finditer(r'<meta[^>]+property=["\']og:image["\'][^>]+content=["\']([^"\']+)["\']', html, re.I):
-            u = m.group(1).strip()
-            if u and u not in seen and "logo" not in u.lower() and not is_non_front_image(u):
-                seen.add(u)
-                imgs.append(u)
+            for chunk in m.group(1).split("|"):
+                u = re.sub(r"^(?:%20|\s)+|(?:%20|\s)+$", "", chunk.strip())
+                if u.startswith("http") and u not in seen and not GENERIC_WEB_BANNER_RE.search(u) and not is_non_front_image(u):
+                    seen.add(u)
+                    imgs.append(u)
         imgs.sort(key=front_image_priority)
         return imgs
     except Exception:

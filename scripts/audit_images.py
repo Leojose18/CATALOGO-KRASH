@@ -358,6 +358,24 @@ def audit_catalog(
                 "detail": f"Registro interno no debe tener foto ({img})",
             })
 
+        # 2B. URL malformada (concatenada con '|') o banner genérico del sitio como foto principal
+        if "|" in img:
+            issues.append({
+                "severity": "ERROR",
+                "rule": "MALFORMED_IMAGE_URL",
+                "code": code,
+                "desc": desc,
+                "detail": f"URL de imagen concatenada con '|': {img[:90]}",
+            })
+        elif re.search(r"(?:somos-krash-depot|envio-gratis)", img, re.I):
+            issues.append({
+                "severity": "ERROR",
+                "rule": "GENERIC_BANNER_IMAGE",
+                "code": code,
+                "desc": desc,
+                "detail": f"Banner genérico asignado como foto principal: {img}",
+            })
+
         # 3. Existencia y validez de archivo local
         if check_files and img.startswith("assets/"):
             fpath = REPO_ROOT / img
