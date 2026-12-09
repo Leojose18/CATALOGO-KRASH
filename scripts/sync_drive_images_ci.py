@@ -213,9 +213,9 @@ def walk_drive_images(client: DriveClient, folder_id: str, path: str = "") -> li
     return files
 
 
-def index_all_drive_folders(client: DriveClient) -> list[dict]:
+def index_all_drive_folders(client: DriveClient) -> tuple[list[dict], set[str]]:
     all_images: list[dict] = []
-    accessible_folders = 0
+    accessible_labels: set[str] = set()
     for label, root_id in DRIVE_IMAGES_FOLDERS:
         print(f"Indexando carpeta de Google Drive: {label} ({root_id})...")
         try:
@@ -224,7 +224,11 @@ def index_all_drive_folders(client: DriveClient) -> list[dict]:
             print(f"  [WARN] No se pudo acceder a {label} ({root_id}): {exc}", file=sys.stderr)
             continue
 
-        accessible_folders += 1
+        if not root_items:
+            print(f"  [WARN] {label} ({root_id}) no devolvió elementos (carpeta privada o vacía con modo {client.mode}).")
+            continue
+
+        accessible_labels.add(label)
         folders = [
             x for x in root_items
             if x.get("mimeType") == "application/vnd.google-apps.folder"
@@ -248,7 +252,7 @@ def index_all_drive_folders(client: DriveClient) -> list[dict]:
                     "modifiedTime": it.get("modifiedTime", ""),
                 })
 
-    if accessible_folders == 0:
+    if not accessible_labels:
         raise RuntimeError("No se pudo acceder a ninguna de las carpetas de Google Drive configuradas.")
 
     CACHE_DIR.mkdir(parents=True, exist_ok=True)
@@ -256,8 +260,8 @@ def index_all_drive_folders(client: DriveClient) -> list[dict]:
         json.dumps(all_images, indent=2, ensure_ascii=False),
         encoding="utf-8",
     )
-    print(f"Total de imágenes indexadas en Drive: {len(all_images)}")
-    return all_images
+    print(f"Total de imágenes indexadas en Drive: {len(all_images)} (carpetas accesibles: {sorted(accessible_labels)})")
+    return all_images, accessible_labels
 
 
 def download_and_optimize(client: DriveClient, img_meta: dict) -> tuple[str, str | None]:
@@ -300,7 +304,8 @@ def main() -> int:
     client = DriveClient()
     print(f"Autenticación de Google Drive activa: {client.mode}")
 
-    drive_images = index_all_drive_folders(client)
+    drive_images, accessible_labels = index_all_drive_folders(client)
+    fichas_accessible = "CATALOGO FICHAS" in accessible_labels
     drive_lookup = build_drive_lookup(drive_images)
     drive_by_id = {d["id"]: d for d in drive_images}
 
@@ -328,6 +333,17 @@ def main() -> int:
         if code in verified_overrides or code in blocked_codes or is_placeholder_product(desc):
             continue
 
+        # Si el producto ya tiene una foto válida de Drive en disco y CATALOGO FICHAS no estuvo accesible,
+        # no sobrescribirla con copias más antiguas de IMAGENES CATALOGO.
+        cur_img = p.get("img", "")
+        has_valid_drive_img = (
+            p.get("src") == "drive"
+            and cur_img.startswith("assets/")
+            and (REPO_ROOT / cur_img).exists()
+        )
+        if has_valid_drive_img and not fichas_accessible:
+            continue
+
         nmod = norm(modelo)
         ncode = norm(code)
         drive_hit = None
@@ -348,7 +364,7 @@ def main() -> int:
 
         target_rel = f"assets/products/{drive_hit['id']}.webp"
         # Aplicar si el artículo no tenía foto, si venía de web/internet, o si hay una ficha más reciente en Drive
-        if p.get("img") != target_rel or p.get("src") != "drive":
+        if cur_img != target_rel or p.get("src") != "drive":
             candidates.append((p, drive_hit))
             files_to_download[drive_hit["id"]] = drive_hit
 
