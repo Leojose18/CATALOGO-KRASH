@@ -63,7 +63,7 @@ RULES = [
     # 5. Tecnología (laptops, PCs, tablets, monitores, impresoras, routers, cámaras, almacenamiento, gaming Y accesorios móviles: cargadores, cables, powerbanks, soportes, estabilizadores, smartwatches, forros de celular)
     ("Tecnología", re.compile(
         r"\b(LAPTOP|NOTEBOOK|COMPUTADOR|ALL IN ONE|DESKTOP|MINI PC|TABLET|IPAD|"
-        r"MONITOR|IMPRESORA|MULTIFUNCIONAL|ESCANER|TINTA EPSON|TINTA CANON|CARTUCHO|"
+        r"MONITOR|IMPRESORA|IMPRESORA MULTIFUNCIONAL|ESCANER|TINTA EPSON|TINTA CANON|CARTUCHO|"
         r"ROUTER|MODEM|REPETIDOR WI-?FI|EXTENSOR WI-?FI|SWITCH RED|ACCESS POINT|"
         r"ADAPTADOR USB|ADAPTADOR WI-?FI|TARJETA DE RED|HUB USB|DOCKING|"
         r"CAMARA DE SEG|CAMARA WI-?FI|CAMARA IP|TAPO|EZVIZ|CCTV|DVR|NVR|WEBCAM|"
@@ -332,7 +332,7 @@ SUBCATEGORY_RULES = {
         ("Power Banks y Baterías", re.compile(r"\b(POWER BANK|POWERBANK|BATERIA|UPS)\b")),
         ("Estabilizadores y Soportes", re.compile(r"\b(ESTABILIZADOR|GIMBAL|TRIPODE|BASE DE CARRO|BASE DE MOTOCICLETA|SOPORTE|SELFIE|ARO DE LUZ)\b")),
         ("Smartwatches y Wearables", re.compile(r"\b(RELOJ INTELIGENTE|SMARTWATCH|SMART WATCH|APPLE WATCH|LENTES INTELIGENTES|AIRTAG)\b")),
-        ("Impresoras y Escáneres", re.compile(r"\b(IMPRESORA|MULTIFUNCIONAL|ESCANER|TINTA|CARTUCHO)\b")),
+        ("Impresoras y Escáneres", re.compile(r"\b(IMPRESORA|IMPRESORA MULTIFUNCIONAL|ESCANER|TINTA|CARTUCHO)\b")),
         ("Almacenamiento y Periféricos", re.compile(r"\b(MEMORIA|MICRO SD|PENDRIVE|FLASH|SSD|DISCO|TECLADO|MOUSE|RATON|HUB|GAMING|PLAYSTATION|XBOX|NINTENDO|CONSOLA)\b")),
         ("Forros y Accesorios", re.compile(r"\b(FORRO|ESTUCHE|VIDRIO|PROTECTOR|LLAVERO)\b")),
     ],
