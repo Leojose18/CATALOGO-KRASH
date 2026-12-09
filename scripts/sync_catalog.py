@@ -161,26 +161,36 @@ def build_drive_lookup(drive_images: list) -> dict:
         if is_non_front_image(img.get("name", "")):
             continue
         stem = os.path.splitext(img["name"])[0].strip()
-        n = norm(stem)
-        if n and n not in lookup:
-            lookup[n] = img
+        # Quitar sufijos tipo "(1)", "(2)", "foto" al final del nombre para obtener el modelo exacto
+        clean_stem = re.sub(r"\s*(?:\(\d+\)|foto)$", "", stem, flags=re.I).strip()
+        for candidate in (stem, clean_stem):
+            n = norm(candidate)
+            if n and n not in lookup:
+                lookup[n] = img
+        # Manejar nombres con dos modelos separados por " - " como "HMT 83BAR - 83SUB.jpg"
+        if " - " in clean_stem:
+            first_part = norm(clean_stem.split(" - ", 1)[0])
+            if len(first_part) >= 5 and any(ch.isalpha() for ch in first_part) and any(ch.isdigit() for ch in first_part):
+                if first_part not in lookup:
+                    lookup[first_part] = img
         # Manejar nombres compuestos con guion bajo como "PA 10DCS514_515.jpg"
-        if "_" in stem:
-            parts = stem.split("_")
+        if "_" in clean_stem:
+            parts = clean_stem.split("_")
             if len(parts) == 2 and 1 <= len(parts[1]) <= 4 and len(parts[0]) > len(parts[1]):
                 n2 = norm(parts[0][:-len(parts[1])] + parts[1])
                 if n2 and n2 not in lookup:
                     lookup[n2] = img
             for part in parts:
                 np = norm(part)
-                if len(np) >= 5 and np not in lookup:
+                if len(np) >= 5 and any(ch.isalpha() for ch in np) and any(ch.isdigit() for ch in np) and np not in lookup:
                     lookup[np] = img
         # Manejar nombres con múltiples modelos separados por espacio como "W-1270  W-1070 W-8070 W-7070.jpg"
-        space_tokens = re.split(r"[\s,;]+", stem)
+        # Exigir letras Y dígitos para evitar tokens puramente numéricos como "2510" de "VC 2510.jpg"
+        space_tokens = re.split(r"[\s,;]+", clean_stem)
         if len(space_tokens) >= 2:
             for tok in space_tokens:
                 nt = norm(tok)
-                if len(nt) >= 4 and any(ch.isdigit() for ch in nt) and nt not in lookup:
+                if len(nt) >= 4 and any(ch.isalpha() for ch in nt) and any(ch.isdigit() for ch in nt) and nt not in lookup:
                     lookup[nt] = img
     return lookup
 
@@ -367,24 +377,40 @@ def main():
 
         category = classify_product(codigo, desc)
         nmod = norm(modelo)
+        ncode = norm(codigo)
+        is_placeholder = "STOCK POR RECIBIR" in desc.upper()
 
         drive_hit = None
-        if nmod:
-            drive_hit = drive_lookup.get(nmod)
-            if not drive_hit and len(nmod) > 6:
-                drive_hit = drive_lookup.get(nmod[3:])
-        if not drive_hit and codigo:
-            drive_hit = drive_lookup.get(norm(codigo))
+        if not is_placeholder:
+            if nmod:
+                drive_hit = drive_lookup.get(nmod)
+                if not drive_hit and nmod.startswith("KIT") and len(nmod) > 7:
+                    drive_hit = drive_lookup.get(nmod[3:])
+            if not drive_hit and ncode:
+                drive_hit = drive_lookup.get(ncode)
 
         web_url = None
         if drive_hit:
             matched_drive_files[drive_hit["id"]] = drive_hit
-        elif nmod:
-            web_url = site_by_last.get(nmod)
+        elif not is_placeholder and nmod:
+            web_url = site_by_last.get(ncode) or site_by_last.get(nmod)
             if not web_url and len(nmod) >= 5:
                 for u, slug, nslug in site_slugs:
-                    if nslug.endswith(nmod) or (len(nmod) >= 6 and nmod in nslug):
+                    segs = [norm(s) for s in slug.split("-") if s]
+                    if ncode in segs or nmod in segs:
                         web_url = u
+                        break
+                    # Permitir coincidencia exacta de segmentos adyacentes (ej: tapo-c212 -> TAPOC212)
+                    for i in range(len(segs)):
+                        joined = ""
+                        for j in range(i, min(len(segs), i + 4)):
+                            joined += segs[j]
+                            if joined == nmod:
+                                web_url = u
+                                break
+                        if web_url:
+                            break
+                    if web_url:
                         break
             if web_url:
                 matched_web_urls.add(web_url)

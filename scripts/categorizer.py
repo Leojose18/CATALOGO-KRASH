@@ -224,7 +224,10 @@ def classify_product(codigo: str, descripcion: str) -> str:
         return "Bodegón"
 
     # 2. Reglas especiales de alta prioridad para evitar colisiones entre categorías
-    if any(k in desc for k in ("ESPEJO", "ALFOMBRA", "LIMPION", "LIMPIADOR", "ORGANIZADOR", "GABINETE", "MUEBLE DE COCINA", "TIJERAS DE COCINA")):
+    if "ESPEJO" in desc and not any(k in desc for k in ("REFRIGERADOR", "NEVERA", "CONGELADOR", "MICROONDA", "HORNO")):
+        return "Hogar y Decoración"
+
+    if any(k in desc for k in ("ALFOMBRA", "LIMPION", "LIMPIADOR", "ORGANIZADOR", "GABINETE", "MUEBLE DE COCINA", "TIJERAS DE COCINA")):
         return "Hogar y Decoración"
 
     if "REBANADORA" in desc:

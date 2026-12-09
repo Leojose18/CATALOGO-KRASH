@@ -133,7 +133,8 @@ def main() -> int:
         prev_data = json.loads(CATALOG_JSON.read_text(encoding="utf-8"))
         prev_products = prev_data.get("products", [])
 
-    # Preservar imágenes ya resueltas por código y por modelo normalizado
+    # Preservar imágenes ya resueltas por código (y respaldo por modelo solo para códigos realmente nuevos)
+    prev_codes = {p["c"] for p in prev_products}
     img_by_code = {}
     img_by_model = {}
     for p in prev_products:
@@ -141,7 +142,8 @@ def main() -> int:
             meta = {k: p[k] for k in ("img", "src", "gal", "url") if k in p}
             img_by_code[p["c"]] = meta
             nm = norm(p.get("m", ""))
-            if nm and nm not in img_by_model:
+            # No reutilizar por modelo si es un código de barras genérico o muy corto
+            if nm and len(nm) >= 5 and not re.fullmatch(r"\d{8,14}", nm) and nm not in img_by_model:
                 img_by_model[nm] = meta
 
     rows = download_csv()
@@ -160,8 +162,15 @@ def main() -> int:
             continue
 
         nmod = norm(modelo)
-        existing_img = img_by_code.get(codigo) or (img_by_model.get(nmod) if nmod else None)
-        if not existing_img and nmod and len(nmod) >= 4:
+        is_placeholder = "STOCK POR RECIBIR" in desc.upper()
+        if is_placeholder:
+            existing_img = None
+        elif codigo in prev_codes:
+            existing_img = img_by_code.get(codigo)
+        else:
+            existing_img = img_by_code.get(codigo) or (img_by_model.get(nmod) if nmod else None)
+
+        if not existing_img and not is_placeholder and nmod and len(nmod) >= 4:
             new_models_to_lookup.add(nmod)
 
         cat = classify_product(codigo, desc)
@@ -186,7 +195,9 @@ def main() -> int:
             u = by_last.get(nmod)
             if not u and len(nmod) >= 6:
                 for cand_u, nslug in slugs:
-                    if nslug.endswith(nmod) or nmod in nslug:
+                    raw_slug = cand_u.rsplit("/", 1)[-1]
+                    segs = [norm(s) for s in raw_slug.split("-") if s]
+                    if nmod in segs:
                         u = cand_u
                         break
             if u:
