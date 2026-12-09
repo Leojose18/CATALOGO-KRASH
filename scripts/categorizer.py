@@ -87,12 +87,12 @@ RULES = [
         r"APPLE WATCH|AIRTAG|LENTES INTELIGENTES)\b"
     )),
 
-    # 6. Línea blanca (electrodomésticos mayores: A/A, neveras, congeladores, lavadoras, secadoras, enfriadores)
+    # 6. Línea blanca (electrodomésticos mayores: A/A, neveras, congeladores, lavadoras, secadoras, enfriadores, vitrinas y vineras)
     ("Línea blanca", re.compile(
-        r"\b(A/A|AIRE ACONDICIONADO|SPLIT|FAN COIL|PISO TECHO|CASSETTE \d|"
-        r"NEVERA|REFRIGERADOR|CONGELADOR|FREEZER|ENFRIADOR|DISPENSADOR DE AGUA|"
-        r"BEBEDERO|VINOTECA|CAVA DE VINO|FABRICADOR DE HIELO|HIELERA ELECTRICA|"
-        r"LAVADORA|SECADORA DE ROPA|LAVASECADORA|CENTRO DE LAVADO|LAVAVAJILLAS)\b"
+        r"\b(A/A|AIRE ACONDICIONADO|AIRE VENTANA|SPLIT|FAN COIL|PISO TECHO|CASSETTE \d|"
+        r"NEVERA\w*|REFRIGERADOR\w*|CONGELADOR\w*|FREEZER|ENFRIADOR\w*|DISPENSADOR DE AGUA|"
+        r"BEBEDERO|VINOTECA\w*|VINERA\w*|VITRINA VERTICAL|CAVA DE VINO|FABRICADOR DE HIELO|HIELERA ELECTRICA|"
+        r"LAVADORA\w*|SECADORA DE ROPA|LAVASECADORA\w*|CENTRO DE LAVADO|LAVAVAJILLAS)\b"
     )),
 
     # 7. Cocinas (EXCLUSIVAMENTE cocinas, topes de empotrar, fregaderos, griferías de cocina, campanas extractoras y hornos empotrables)
@@ -314,12 +314,12 @@ def classify_product(codigo: str, descripcion: str) -> str:
 
 SUBCATEGORY_RULES = {
     "Línea blanca": [
-        ("Aires Acondicionados", re.compile(r"\b(A/A|AIRE ACONDICIONADO|SPLIT|FAN COIL|PISO TECHO|CASSETTE|BTU)\b")),
-        ("Neveras y Refrigeradores", re.compile(r"\b(NEVERA|REFRIGERADOR)\b")),
-        ("Congeladores y Enfriadores", re.compile(r"\b(CONGELADOR|FREEZER|ENFRIADOR)\b")),
-        ("Lavadoras y Secadoras", re.compile(r"\b(LAVADORA|SECADORA|LAVASECADORA|CENTRO DE LAVADO|LAVAVAJILLAS)\b")),
-        ("Dispensadores y Hielo", re.compile(r"\b(DISPENSADOR|BEBEDERO|HIELO)\b")),
-        ("Vinotecas y Otros", re.compile(r"\b(VINOTECA|CAVA)\b")),
+        ("Aires Acondicionados", re.compile(r"\b(A/A|AIRE ACONDICIONADO|AIRE VENTANA|SPLIT|FAN COIL|PISO TECHO|CASSETTE|\d+\s*BTU)\b")),
+        ("Vitrinas, Exhibidoras y Vineras", re.compile(r"\b(VITRINAS?|EXHIBIDOR\w*|VINERAS?|VINOTECAS?|CAVA DE VINO)\b")),
+        ("Neveras y Refrigeradores", re.compile(r"\b(NEVERA\w*|REFRIGERADOR\w*|FRIGOBAR|MINIBAR)\b")),
+        ("Congeladores y Enfriadores", re.compile(r"\b(CONGELADOR\w*|FREEZER|ENFRIADOR\w*)\b")),
+        ("Lavadoras y Secadoras", re.compile(r"\b(LAVADORA\w*|SECADORA\w*|LAVASECADORA\w*|CENTRO DE LAVADO|LAVAVAJILLAS)\b")),
+        ("Dispensadores y Hielo", re.compile(r"\b(DISPENSADOR\w*|DISP\.?\s+DE\s+AGUA|BEBEDERO|HIELO)\b")),
     ],
     "Video": [
         ("Televisores Smart TV", re.compile(r"\b(LED|QLED|OLED|UHD|TELEVISOR|SMART TV|GOOGLE TV|ANDROID TV)\b")),
