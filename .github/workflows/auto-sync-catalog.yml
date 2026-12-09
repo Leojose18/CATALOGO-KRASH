@@ -2,7 +2,8 @@ name: Sincronizar precios del catálogo (cada 5 min)
 
 on:
   schedule:
-    - cron: "*/5 * * * *"
+    # Minutos desplazados fuera de :00/:05 para evitar cola/throttling de GitHub Actions
+    - cron: "3,13,23,33,43,53 * * * *"
   workflow_dispatch:
 
 permissions:

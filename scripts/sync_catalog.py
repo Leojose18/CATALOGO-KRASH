@@ -336,6 +336,14 @@ def download_and_optimize_internet_image(codigo: str, image_url: str) -> tuple[s
         return codigo, None
 
 
+def detect_csv_delimiter(first_line: str) -> str:
+    candidates = (";", ",", "\t")
+    best = max(candidates, key=lambda d: first_line.count(d))
+    if first_line.count(best) == 0:
+        raise RuntimeError(f"No se detectó separador CSV válido en cabecera: {first_line[:120]!r}")
+    return best
+
+
 def load_csv_products(use_cache: bool = False) -> list:
     csv_path = CACHE_DIR / "PRECIOS_ACTUALIZADOS_KRASH.csv"
     CACHE_DIR.mkdir(parents=True, exist_ok=True)
@@ -349,13 +357,27 @@ def load_csv_products(use_cache: bool = False) -> list:
     except UnicodeDecodeError:
         text = raw.decode("cp1252", errors="replace")
 
-    reader = csv.DictReader(io.StringIO(text), delimiter=";")
+    first_line = text.splitlines()[0] if text else ""
+    delim = detect_csv_delimiter(first_line)
+    reader = csv.DictReader(io.StringIO(text), delimiter=delim)
+    if reader.fieldnames:
+        reader.fieldnames = [(f or "").strip().upper() for f in reader.fieldnames]
     return list(reader)
 
 
 def parse_float(val: str) -> float:
+    s = (val or "0").strip().replace("$", "").replace(" ", "")
+    if not s:
+        return 0.0
+    if "," in s and "." in s:
+        if s.rfind(",") > s.rfind("."):
+            s = s.replace(".", "").replace(",", ".")
+        else:
+            s = s.replace(",", "")
+    elif "," in s:
+        s = s.replace(",", ".")
     try:
-        return round(float((val or "0").strip().replace(",", ".")), 2)
+        return round(float(s), 2)
     except ValueError:
         return 0.0
 

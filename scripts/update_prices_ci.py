@@ -45,10 +45,28 @@ def norm(text: str) -> str:
 
 
 def parse_float(val: str) -> float:
+    s = (val or "0").strip().replace("$", "").replace(" ", "")
+    if not s:
+        return 0.0
+    if "," in s and "." in s:
+        if s.rfind(",") > s.rfind("."):
+            s = s.replace(".", "").replace(",", ".")
+        else:
+            s = s.replace(",", "")
+    elif "," in s:
+        s = s.replace(",", ".")
     try:
-        return round(float((val or "0").strip().replace(",", ".")), 2)
+        return round(float(s), 2)
     except ValueError:
         return 0.0
+
+
+def detect_csv_delimiter(first_line: str) -> str:
+    candidates = (";", ",", "\t")
+    best = max(candidates, key=lambda d: first_line.count(d))
+    if first_line.count(best) == 0:
+        raise RuntimeError(f"No se detectó separador CSV válido en cabecera: {first_line[:120]!r}")
+    return best
 
 
 def download_csv() -> list[dict]:
@@ -63,10 +81,14 @@ def download_csv() -> list[dict]:
         text = raw.decode("cp1252", errors="replace")
 
     first_line = text.splitlines()[0] if text else ""
-    if "CODIGO" not in first_line.upper() or ";" not in first_line:
+    if "CODIGO" not in first_line.upper():
         raise RuntimeError(f"Respuesta inesperada al descargar CSV (primera línea: {first_line[:120]!r})")
 
-    return list(csv.DictReader(io.StringIO(text), delimiter=";"))
+    delim = detect_csv_delimiter(first_line)
+    reader = csv.DictReader(io.StringIO(text), delimiter=delim)
+    if reader.fieldnames:
+        reader.fieldnames = [(f or "").strip().upper() for f in reader.fieldnames]
+    return list(reader)
 
 
 def fetch_krash_sitemap_index() -> tuple[dict, list]:
