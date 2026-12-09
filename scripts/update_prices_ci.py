@@ -203,12 +203,81 @@ def main() -> int:
             "is_blocked": is_blocked or is_placeholder,
         })
 
-    # Solo consultar sitemap si hay artículos nuevos sin imagen previa
+    # Prioridad antes de krash-depot.com (Web): revisar caché y API oficial de Amazon.com
+    amazon_file = DATA_DIR / "amazon_images.json"
+    amazon_catalog = json.loads(amazon_file.read_text(encoding="utf-8")) if amazon_file.exists() else {}
+    amazon_updated = False
+    amazon_resolved = {}
+
+    from fetch_amazon_images import AmazonImageSearcher, download_and_optimize_amazon_image
+    from audit_images import validate_amazon_match
+
+    amz_searcher = AmazonImageSearcher()
+    amz_queries = 0
+    for item in parsed:
+        if item["img_meta"] or item["is_blocked"] or item["s"] <= 0:
+            continue
+        code = item["c"]
+        cached = amazon_catalog.get(code)
+        if cached and cached.get("image_url"):
+            ok, _ = validate_amazon_match(
+                code, item["d"], item["m"],
+                cached.get("title", ""), cached.get("page_url", ""), cached.get("image_url", ""),
+                overrides,
+            )
+            if ok:
+                rel = download_and_optimize_amazon_image(code, cached["image_url"])
+                if rel:
+                    entry = {"img": rel, "src": "amazon"}
+                    if cached.get("page_url"):
+                        entry["url"] = cached["page_url"]
+                    amazon_resolved[code] = entry
+                    continue
+
+        if amz_searcher.is_configured and amz_queries < 15:
+            amz_queries += 1
+            for cand in amz_searcher.search(item["d"], item["m"]):
+                ok, _ = validate_amazon_match(
+                    code, item["d"], item["m"],
+                    cand.get("title", ""), cand.get("page_url", ""), cand.get("image_url", ""),
+                    overrides,
+                )
+                if not ok:
+                    continue
+                rel = download_and_optimize_amazon_image(code, cand["image_url"])
+                if rel:
+                    amazon_catalog[code] = {
+                        "model": item["m"],
+                        "asin": cand.get("asin", ""),
+                        "image_url": cand["image_url"],
+                        "page_url": cand.get("page_url", ""),
+                        "title": cand.get("title", ""),
+                    }
+                    amazon_updated = True
+                    entry = {"img": rel, "src": "amazon"}
+                    if cand.get("page_url"):
+                        entry["url"] = cand["page_url"]
+                    amazon_resolved[code] = entry
+                    break
+
+    if amazon_updated:
+        amazon_file.write_text(json.dumps(amazon_catalog, indent=2, ensure_ascii=False), encoding="utf-8")
+
+    # Solo consultar sitemap si hay artículos nuevos sin imagen previa ni resuelta en Amazon
+    unresolved_models = {
+        item["nmod"]
+        for item in parsed
+        if not item["img_meta"]
+        and item["c"] not in amazon_resolved
+        and not item["is_blocked"]
+        and item["nmod"]
+        and len(item["nmod"]) >= 4
+    }
     web_new_imgs = {}
-    if new_models_to_lookup:
+    if unresolved_models:
         by_last, slugs = fetch_krash_sitemap_index()
         matched_urls = {}
-        for nmod in new_models_to_lookup:
+        for nmod in unresolved_models:
             u = by_last.get(nmod)
             if not u and len(nmod) >= 6:
                 for cand_u, nslug in slugs:
@@ -253,7 +322,7 @@ def main() -> int:
     cat_counts = {}
 
     for item in parsed:
-        meta = item["img_meta"]
+        meta = item["img_meta"] or amazon_resolved.get(item["c"])
         if not meta and not item["is_blocked"]:
             cand = web_new_imgs.get(item["nmod"])
             if cand and cand.get("url"):
@@ -281,7 +350,13 @@ def main() -> int:
     # Auditoría automática pre-publicación (limpia cualquier conflicto detectado)
     inet_file = DATA_DIR / "internet_images.json"
     inet_catalog = json.loads(inet_file.read_text(encoding="utf-8")) if inet_file.exists() else {}
-    audit_issues = audit_catalog(products, inet_catalog=inet_catalog, overrides=overrides, check_files=True)
+    audit_issues = audit_catalog(
+        products,
+        inet_catalog=inet_catalog,
+        overrides=overrides,
+        check_files=True,
+        amazon_catalog=amazon_catalog,
+    )
     if audit_issues:
         print(f"[GUARDIAN] Limpiando {len(audit_issues)} conflictos de imagen detectados antes de publicar...")
         bad_codes = {it["code"] for it in audit_issues}

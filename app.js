@@ -674,13 +674,16 @@
     }
 
     if (stats) {
+      const amzPart = stats.withAmazonImage
+        ? ` + ${stats.withAmazonImage.toLocaleString("es-VE")} Amazon`
+        : "";
       const inetPart = stats.withInternetImage
         ? ` + ${stats.withInternetImage.toLocaleString("es-VE")} Internet`
         : "";
       els.footerStats.textContent =
         `${stats.total.toLocaleString("es-VE")} artículos en lista · ` +
         `${stats.inStock.toLocaleString("es-VE")} disponibles · ` +
-        `${stats.withDriveImage.toLocaleString("es-VE")} Drive + ` +
+        `${stats.withDriveImage.toLocaleString("es-VE")} Drive${amzPart} + ` +
         `${stats.withWebImage.toLocaleString("es-VE")} krash-depot.com${inetPart}`;
     }
   }
@@ -1372,6 +1375,8 @@
     const srcBadge =
       p._src === "drive"
         ? `<span class="badge badge-drive">Drive</span>`
+        : p._src === "amazon"
+        ? `<span class="badge badge-amazon">Amazon</span>`
         : p._src === "web"
         ? `<span class="badge badge-web">Web</span>`
         : p._src === "internet"
@@ -1486,6 +1491,8 @@
     const srcLabel =
       p._src === "drive"
         ? "Google Drive (Catálogo Fichas)"
+        : p._src === "amazon"
+        ? "Amazon.com (Verificada)"
         : p._src === "web"
         ? "krash-depot.com (Respaldo Web)"
         : p._src === "internet"
@@ -1495,6 +1502,7 @@
     els.modalBadges.innerHTML = `
       ${hasPromo(p) ? `<span class="badge badge-promo">${getPromoBadgeText(p)}</span>` : ""}
       ${p._src === "drive" ? `<span class="badge badge-drive">Imagen Google Drive</span>` : ""}
+      ${p._src === "amazon" ? `<span class="badge badge-amazon">Imagen Amazon.com</span>` : ""}
       ${p._src === "web" ? `<span class="badge badge-web">Imagen krash-depot.com</span>` : ""}
       ${p._src === "internet" ? `<span class="badge badge-internet">Imagen Internet</span>` : ""}
       ${p.s > 0 ? `<span class="badge badge-stock-ok">Disponible</span>` : `<span class="badge badge-stock-out">Sin stock</span>`}

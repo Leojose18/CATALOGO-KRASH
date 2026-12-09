@@ -496,6 +496,35 @@ def main():
     else:
         print("Imágenes de krash-depot.com ya están en caché.")
 
+    # Paso 3A: Cargar imágenes verificadas de Amazon.com (prioridad ANTES de respaldo web e Internet)
+    amazon_file = DATA_DIR / "amazon_images.json"
+    amazon_catalog = {}
+    if amazon_file.exists():
+        amazon_catalog = json.loads(amazon_file.read_text(encoding="utf-8"))
+
+    from fetch_amazon_images import download_and_optimize_amazon_image
+
+    amazon_local_paths = {}
+    amazon_to_download = {}
+    for item in preliminary:
+        if not item["drive_hit"] and not item["override"] and not item["is_blocked"]:
+            amz_entry = amazon_catalog.get(item["codigo"])
+            if amz_entry and amz_entry.get("image_url"):
+                amazon_to_download[item["codigo"]] = amz_entry
+
+    if amazon_to_download:
+        print(f"Descargando y optimizando {len(amazon_to_download)} imágenes verificadas de Amazon.com...")
+        with ThreadPoolExecutor(max_workers=12) as ex:
+            futs = {
+                ex.submit(download_and_optimize_amazon_image, code, meta["image_url"]): code
+                for code, meta in amazon_to_download.items()
+            }
+            for fut in as_completed(futs):
+                code = futs[fut]
+                rel = fut.result()
+                if rel:
+                    amazon_local_paths[code] = rel
+
     # Paso 3B: Cargar imágenes verificadas de Internet (data/internet_images.json)
     inet_file = DATA_DIR / "internet_images.json"
     inet_catalog = {}
@@ -504,7 +533,13 @@ def main():
 
     inet_to_download = {}
     for item in preliminary:
-        if not item["drive_hit"] and not item["web_url"] and not item["override"] and not item["is_blocked"]:
+        if (
+            not item["drive_hit"]
+            and item["codigo"] not in amazon_local_paths
+            and not item["web_url"]
+            and not item["override"]
+            and not item["is_blocked"]
+        ):
             entry = inet_catalog.get(item["codigo"])
             if entry and entry.get("image_url"):
                 inet_to_download[item["codigo"]] = entry
@@ -537,7 +572,7 @@ def main():
             if nk:
                 promo_map[nk] = round(float(m_price), 2)
 
-    # Paso 4: Construir data/catalog.json compacto
+    # Paso 4: Construir data/catalog.json compacto (Override -> Drive -> Amazon.com -> krash-depot.com -> Internet)
     products = []
     cat_counts = {}
 
@@ -556,6 +591,10 @@ def main():
             if local_rel:
                 img = local_rel
                 src = "drive"
+        elif item["codigo"] in amazon_local_paths:
+            img = amazon_local_paths[item["codigo"]]
+            src = "amazon"
+            web_link = amazon_to_download[item["codigo"]].get("page_url", "")
         elif item["web_url"]:
             web_imgs = web_img_cache.get(item["web_url"], [])
             if web_imgs:
@@ -598,6 +637,7 @@ def main():
         drive_by_id=drive_by_id,
         overrides=overrides,
         check_files=True,
+        amazon_catalog=amazon_catalog,
     )
     if audit_issues:
         print(f"[GUARDIAN] Limpiando {len(audit_issues)} conflictos detectados antes de publicar...")

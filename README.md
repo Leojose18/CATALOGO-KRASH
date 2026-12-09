@@ -77,4 +77,18 @@ Como ambas carpetas de Drive son privadas, agrega en el repositorio (**Settings 
 - **Opción C — API Key (solo si las carpetas se comparten como públicas con enlace):**
   - `GDRIVE_API_KEY`.
 
+## Búsqueda Prioritaria de Imágenes en Amazon.com (antes de la web general)
+
+El orden de resolución de imágenes del catálogo es:
+1. **Overrides verificados manualmente** (`data/image_overrides.json`)
+2. **Google Drive** (`CATALOGO FICHAS` e `IMAGENES CATALOGO`)
+3. **Amazon.com** (`scripts/fetch_amazon_images.py` + `data/amazon_images.json`)
+4. **`krash-depot.com`** (respaldo web)
+5. **Internet general** (`data/internet_images.json`)
+
+Como Amazon.com bloquea el scraping HTML directo desde servidores en la nube (`HTTP 503`), la búsqueda automática utiliza únicamente **APIs oficiales**. Para activarla en GitHub Actions, agrega en **Settings → Secrets and variables → Actions** una de estas dos opciones:
+- **Amazon Product Advertising API 5.0 (PA-API 5.0):** `AMAZON_ACCESS_KEY`, `AMAZON_SECRET_KEY` y `AMAZON_PARTNER_TAG`.
+- **Google Custom Search JSON API restringida a `amazon.com`:** `GOOGLE_CSE_CX` (ID de buscador programable en Google Programmable Search) y `GOOGLE_CSE_API_KEY` (o activa *Custom Search API* en la misma `GDRIVE_API_KEY` existente).
+
+
 

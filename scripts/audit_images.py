@@ -32,6 +32,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 DATA_DIR = REPO_ROOT / "data"
 CACHE_DIR = REPO_ROOT / ".cache"
 CATALOG_JSON = DATA_DIR / "catalog.json"
+AMAZON_IMAGES_JSON = DATA_DIR / "amazon_images.json"
 INTERNET_IMAGES_JSON = DATA_DIR / "internet_images.json"
 IMAGE_OVERRIDES_JSON = DATA_DIR / "image_overrides.json"
 DRIVE_CACHE_JSON = CACHE_DIR / "drive_images.json"
@@ -261,12 +262,58 @@ def validate_web_match(
     return True, "OK"
 
 
+def validate_amazon_match(
+    codigo: str,
+    desc: str,
+    modelo: str,
+    title: str,
+    page_url: str,
+    image_url: str = "",
+    overrides: dict | None = None,
+) -> tuple[bool, str]:
+    overrides = overrides or load_image_overrides()
+    if codigo in overrides.get("blocked_codes", {}):
+        return False, "BLOCKED_CODE"
+    if is_placeholder_product(desc):
+        return False, "PLACEHOLDER_PRODUCT"
+    if codigo in overrides.get("allowed_exceptions", {}):
+        return True, "ALLOWED_EXCEPTION"
+
+    if not title or not title.strip():
+        return False, "AMAZON_EMPTY_TITLE"
+    if page_url and "amazon.com" not in page_url.lower():
+        return False, f"AMAZON_INVALID_DOMAIN({page_url})"
+    if image_url and NON_FRONT_IMAGE_RE.search(image_url):
+        return False, f"AMAZON_NON_FRONT_IMAGE({image_url})"
+
+    target = f"{title} {page_url}"
+    p_brands = extract_brands(desc)
+    t_brands = extract_brands(target)
+    if p_brands and t_brands and not (p_brands & t_brands):
+        return False, f"AMAZON_BRAND_CONFLICT({sorted(p_brands)} vs {sorted(t_brands)})"
+    if p_brands and not t_brands:
+        return False, f"AMAZON_BRAND_MISSING({sorted(p_brands)})"
+
+    color_err = detect_color_conflict(desc, title)
+    if color_err:
+        return False, f"AMAZON_COLOR_MISMATCH({color_err})"
+
+    nmod = norm_code(modelo)
+    ntarget = norm_code(f"{title} {page_url} {image_url}")
+    if nmod and not is_barcode(nmod) and len(nmod) >= 4:
+        if nmod not in ntarget:
+            return False, f"AMAZON_MODEL_MISMATCH({modelo} not in {title[:60]})"
+
+    return True, "OK"
+
+
 def audit_catalog(
     products: list[dict],
     inet_catalog: dict | None = None,
     drive_by_id: dict | None = None,
     overrides: dict | None = None,
     check_files: bool = True,
+    amazon_catalog: dict | None = None,
 ) -> list[dict]:
     overrides = overrides or load_image_overrides()
     allowed = overrides.get("allowed_exceptions", {})
@@ -362,6 +409,27 @@ def audit_catalog(
                         "detail": f"{reason} -> {meta.get('path')}/{meta.get('name')}",
                     })
 
+        elif src == "amazon" and amazon_catalog is not None and code not in allowed:
+            meta = amazon_catalog.get(code)
+            if meta:
+                ok, reason = validate_amazon_match(
+                    code,
+                    desc,
+                    modelo,
+                    meta.get("title", ""),
+                    meta.get("page_url", "") or url,
+                    meta.get("image_url", ""),
+                    overrides,
+                )
+                if not ok:
+                    issues.append({
+                        "severity": "ERROR",
+                        "rule": reason.split("(")[0],
+                        "code": code,
+                        "desc": desc,
+                        "detail": f"{reason} -> {meta.get('title', '')}",
+                    })
+
         elif src == "web":
             ok, reason = validate_web_match(code, desc, modelo, url, all_codes, overrides)
             if not ok:
@@ -424,6 +492,7 @@ def recompute_stats(products: list[dict]) -> dict:
         "total": len(products),
         "inStock": sum(1 for p in products if p.get("s", 0) > 0),
         "withDriveImage": sum(1 for p in products if p.get("src") == "drive"),
+        "withAmazonImage": sum(1 for p in products if p.get("src") == "amazon"),
         "withWebImage": sum(1 for p in products if p.get("src") == "web"),
         "withInternetImage": sum(1 for p in products if p.get("src") == "internet"),
         "withImage": sum(1 for p in products if p.get("img")),
@@ -445,6 +514,7 @@ def main() -> int:
 
     data = json.loads(CATALOG_JSON.read_text(encoding="utf-8"))
     products = data.get("products", [])
+    amazon_catalog = json.loads(AMAZON_IMAGES_JSON.read_text(encoding="utf-8")) if AMAZON_IMAGES_JSON.exists() else {}
     inet_catalog = json.loads(INTERNET_IMAGES_JSON.read_text(encoding="utf-8")) if INTERNET_IMAGES_JSON.exists() else {}
     overrides = load_image_overrides()
 
@@ -453,7 +523,14 @@ def main() -> int:
         drive_list = json.loads(DRIVE_CACHE_JSON.read_text(encoding="utf-8"))
         drive_by_id = {d["id"]: d for d in drive_list}
 
-    issues = audit_catalog(products, inet_catalog=inet_catalog, drive_by_id=drive_by_id, overrides=overrides, check_files=True)
+    issues = audit_catalog(
+        products,
+        inet_catalog=inet_catalog,
+        drive_by_id=drive_by_id,
+        overrides=overrides,
+        check_files=True,
+        amazon_catalog=amazon_catalog,
+    )
 
     # Chequeo opcional de categorizador
     cat_mismatches = []
@@ -489,7 +566,14 @@ def main() -> int:
         data["meta"]["generatedAt"] = datetime.now(timezone.utc).isoformat()
         CATALOG_JSON.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
         print(f"[FIX] Se limpiaron {fixed_count} imágenes con error en data/catalog.json.")
-        issues = audit_catalog(products, inet_catalog=inet_catalog, drive_by_id=drive_by_id, overrides=overrides, check_files=True)
+        issues = audit_catalog(
+            products,
+            inet_catalog=inet_catalog,
+            drive_by_id=drive_by_id,
+            overrides=overrides,
+            check_files=True,
+            amazon_catalog=amazon_catalog,
+        )
 
     total_imgs = sum(1 for p in products if p.get("img"))
     print(f"Auditoría de imágenes Krash Depot: {total_imgs} imágenes verificadas en {len(products)} artículos.")

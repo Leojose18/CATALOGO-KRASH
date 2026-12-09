@@ -25,6 +25,13 @@ jobs:
           python-version: "3.12"
 
       - name: Sincronizar CSV desde Google Drive
+        env:
+          AMAZON_ACCESS_KEY: ${{ secrets.AMAZON_ACCESS_KEY }}
+          AMAZON_SECRET_KEY: ${{ secrets.AMAZON_SECRET_KEY }}
+          AMAZON_PARTNER_TAG: ${{ secrets.AMAZON_PARTNER_TAG }}
+          GOOGLE_CSE_CX: ${{ secrets.GOOGLE_CSE_CX }}
+          GOOGLE_CSE_API_KEY: ${{ secrets.GOOGLE_CSE_API_KEY }}
+          GDRIVE_API_KEY: ${{ secrets.GDRIVE_API_KEY }}
         run: python3 scripts/update_prices_ci.py
 
       - name: Auditar integridad de imágenes y categorías
@@ -32,12 +39,12 @@ jobs:
 
       - name: Publicar cambios si hubo actualizaciones
         run: |
-          if git diff --quiet data/catalog.json; then
+          if git diff --quiet data/catalog.json data/amazon_images.json && [ -z "$(git status --porcelain assets/products)" ]; then
             echo "No hubo cambios en data/catalog.json."
           else
             git config user.name "Krash Catalog Bot"
             git config user.email "bot@krash-depot.com"
-            git add data/catalog.json
+            git add data/catalog.json data/amazon_images.json assets/products/
             git commit -m "chore(sync): actualizar precios y stock desde Drive"
             git push
           fi
