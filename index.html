@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=20261208k" />
+  <link rel="stylesheet" href="styles.css?v=20261208m" />
 </head>
 <body>
   <!-- Encabezado corporativo Krash Depot -->
@@ -70,7 +70,7 @@
     </div>
 
     <!-- Barra fija de categorías para móvil/tablet (congelada al hacer scroll) -->
-    <div class="mobile-sticky-cats" aria-label="Acceso rápido a categorías">
+    <div id="mobile-sticky-cats" class="mobile-sticky-cats hidden" aria-label="Acceso rápido a categorías">
       <button type="button" id="mobile-cats-btn" class="mobile-cats-btn" aria-label="Abrir menú de categorías">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <line x1="4" y1="7" x2="20" y2="7"></line>
@@ -86,9 +86,14 @@
   <!-- Backdrop móvil para barra lateral -->
   <div id="sidebar-backdrop" class="sidebar-backdrop hidden" aria-hidden="true"></div>
 
-  <!-- Contenido principal con barra lateral de categorías -->
+  <!-- Contenido principal -->
   <main class="main-container" id="top">
-    <div class="catalog-layout">
+    <!-- Página principal: únicamente iconos de todas las categorías en el centro -->
+    <section id="home-categories-view" class="home-categories-view" aria-label="Categorías del catálogo">
+      <div id="home-categories-grid" class="home-categories-grid"></div>
+    </section>
+
+    <div id="catalog-layout" class="catalog-layout hidden">
       <!-- Barra lateral de categorías estilo Krash Depot -->
       <aside class="category-sidebar" id="category-sidebar" aria-label="Categorías de productos">
         <div class="sidebar-header">
@@ -332,6 +337,6 @@
   <!-- Notificación toast -->
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
-  <script src="app.js?v=20261208l" defer></script>
+  <script src="app.js?v=20261208m" defer></script>
 </body>
 </html>

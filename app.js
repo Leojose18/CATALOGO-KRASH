@@ -94,12 +94,29 @@
     }
   }
 
+  const CATEGORY_IMAGES = {
+    "Promociones": "assets/categories/promociones.webp",
+    "Línea blanca": "assets/categories/linea_blanca.webp",
+    "Video": "assets/categories/video.webp",
+    "Audio": "assets/categories/audio.webp",
+    "Tecnología": "assets/categories/tecnologia.webp",
+    "Telefonía": "assets/categories/telefonia.webp",
+    "Hogar y Decoración": "assets/categories/hogar_decoracion.webp",
+    "Bodegón": "assets/categories/bodegon.webp",
+    "Cocinas": "assets/categories/cocinas.webp",
+    "Ferretería": "assets/categories/ferreteria.webp",
+    "Línea Hogar": "assets/categories/linea_hogar.webp",
+    "Papelería y Oficina": "assets/categories/papeleria_oficina.webp",
+    "Viaje y Recreación": "assets/categories/viaje_recreacion.webp",
+  };
+
   const state = {
     meta: null,
     products: [],
     filtered: [],
     page: 1,
     query: "",
+    viewMode: "home",
     category: "Todas",
     subcategory: "Todas",
     expandedCategory: null,
@@ -122,6 +139,10 @@
     searchInput: document.getElementById("search-input"),
     searchClear: document.getElementById("search-clear"),
     searchSuggestions: document.getElementById("search-suggestions"),
+    homeView: document.getElementById("home-categories-view"),
+    homeGrid: document.getElementById("home-categories-grid"),
+    catalogLayout: document.getElementById("catalog-layout"),
+    mobileStickyCats: document.getElementById("mobile-sticky-cats"),
     sidebar: document.getElementById("category-sidebar"),
     sidebarBackdrop: document.getElementById("sidebar-backdrop"),
     sidebarCloseBtn: document.getElementById("sidebar-close-btn"),
@@ -579,6 +600,32 @@
     }
   }
 
+  function setViewMode(mode) {
+    state.viewMode = mode === "catalog" ? "catalog" : "home";
+    const isHome = state.viewMode === "home";
+    els.homeView?.classList.toggle("hidden", !isHome);
+    els.catalogLayout?.classList.toggle("hidden", isHome);
+    els.mobileStickyCats?.classList.toggle("hidden", isHome);
+  }
+
+  function renderHomeCategories(homeItems) {
+    if (!els.homeGrid) return;
+    els.homeGrid.innerHTML = homeItems
+      .map(([cat]) => {
+        const imgSrc = CATEGORY_IMAGES[cat] || "";
+        const media = imgSrc
+          ? `<img src="${escapeHtml(imgSrc)}" alt="${escapeHtml(cat)}" loading="eager" decoding="async" />`
+          : `<span class="sidebar-cat-icon" style="width:64px;height:64px;">${CATEGORY_ICONS[cat] || CATEGORY_ICONS.default}</span>`;
+        return `
+          <button type="button" class="home-cat-card" data-home-category="${escapeHtml(cat)}" aria-label="Ver categoría ${escapeHtml(cat)}">
+            <span class="home-cat-frame">${media}</span>
+            <span class="home-cat-title">${escapeHtml(cat)}</span>
+          </button>
+        `;
+      })
+      .join("");
+  }
+
   function renderCategories() {
     const counts = new Map();
     const subCountsByCat = new Map();
@@ -616,9 +663,12 @@
         if (ib !== -1) return 1;
         return b[1] - a[1];
       });
-    const items = promoCount > 0
-      ? [["Todas", base.length], ["Promociones", promoCount], ...sortedCats]
-      : [["Todas", base.length], ...sortedCats];
+    const homeItems = promoCount > 0
+      ? [["Promociones", promoCount], ...sortedCats]
+      : sortedCats;
+    renderHomeCategories(homeItems);
+
+    const items = [["Todas", base.length], ...homeItems];
 
     els.categoriesList.innerHTML = items
       .map(([cat, count]) => {
@@ -1308,7 +1358,7 @@
      ======================================================================== */
 
   function bindEvents() {
-    // Clic en el logo de Krash Depot: regresar a la vista principal general sin filtros
+    // Clic en el logo de Krash Depot: regresar a la página principal de categorías sin filtros
     els.brandHome?.addEventListener("click", (e) => {
       e.preventDefault();
       state.query = "";
@@ -1332,6 +1382,21 @@
       if (!els.modal.classList.contains("hidden")) closeModal();
       if (!els.quoteDrawer.classList.contains("hidden")) closeQuoteDrawer();
 
+      setViewMode("home");
+      renderCategories();
+      applyFilters(true);
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    });
+
+    // Clic en una categoría de la página principal: entrar al catálogo filtrado
+    els.homeGrid?.addEventListener("click", (e) => {
+      const card = e.target.closest(".home-cat-card");
+      if (!card) return;
+      const clickedCat = card.getAttribute("data-home-category") || "Todas";
+      state.category = clickedCat;
+      state.subcategory = "Todas";
+      state.expandedCategory = clickedCat;
+      setViewMode("catalog");
       renderCategories();
       applyFilters(true);
       window.scrollTo({ top: 0, behavior: "smooth" });
@@ -1344,6 +1409,9 @@
       clearTimeout(searchDebounce);
       searchDebounce = setTimeout(() => {
         state.query = val;
+        if (val.trim().length > 0 && state.viewMode === "home") {
+          setViewMode("catalog");
+        }
         renderSearchSuggestions(val);
         applyFilters(true);
       }, 110);
@@ -1399,6 +1467,7 @@
         els.searchInput.value = val;
         els.searchClear.classList.remove("hidden");
         state.query = val;
+        if (state.viewMode === "home") setViewMode("catalog");
         applyFilters(true);
         renderSearchSuggestions(val);
         els.searchInput.focus();
@@ -1413,6 +1482,7 @@
       }
       const allBtn = e.target.closest('[data-sug-action="search-all"]');
       if (allBtn) {
+        if (state.viewMode === "home") setViewMode("catalog");
         closeSearchSuggestions();
         els.searchInput.blur();
       }
