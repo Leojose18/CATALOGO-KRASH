@@ -156,6 +156,7 @@
     filtersToggleBtn: document.getElementById("filters-toggle-btn"),
     filtersPanel: document.getElementById("filters-panel"),
     filtersActiveBadge: document.getElementById("filters-active-badge"),
+    shareViewBtn: document.getElementById("share-view-btn"),
     filterInStock: document.getElementById("filter-instock"),
     filterWithImg: document.getElementById("filter-with-img"),
     filterSource: document.getElementById("filter-source"),
@@ -620,12 +621,17 @@
 
   async function init() {
     bindEvents();
-    initHistoryNavigation();
+    const initialUrlSnap = parseUrlToNavSnapshot();
+    initHistoryNavigation(initialUrlSnap);
     updateQuoteBadge();
     scheduleQuoteExpiration();
     await loadCatalogData(false);
 
-    if (window.history.state?.krashNav && (window.history.state.viewMode === "catalog" || window.history.state.overlay)) {
+    if (initialUrlSnap) {
+      const resolvedSnap = resolveUrlCategories(initialUrlSnap);
+      applyNavSnapshot(resolvedSnap);
+      replaceNavState(resolvedSnap);
+    } else if (window.history.state?.krashNav && (window.history.state.viewMode === "catalog" || window.history.state.overlay)) {
       applyNavSnapshot(window.history.state);
     }
 
@@ -736,6 +742,119 @@
     };
   }
 
+  function buildShareUrl(snap = null) {
+    const s = snap || createNavSnapshot();
+    const base = `${window.location.origin}${window.location.pathname}`;
+    if (s.viewMode !== "catalog") {
+      return base;
+    }
+    const params = new URLSearchParams();
+    if (s.category && s.category !== "Todas") params.set("cat", s.category);
+    if (s.subcategory && s.subcategory !== "Todas") params.set("sub", s.subcategory);
+    if (s.query && s.query.trim()) params.set("q", s.query.trim());
+    if (s.inStockOnly === false) params.set("stock", "0");
+    if (s.withImageOnly) params.set("img", "1");
+    if (s.imageSource && s.imageSource !== "all") params.set("src", s.imageSource);
+    if (s.sort && s.sort !== "featured") params.set("sort", s.sort);
+    if (Number(s.page) > 1) params.set("page", String(Number(s.page)));
+    if (!params.toString()) {
+      params.set("cat", "Todas");
+    }
+    return `${base}?${params.toString()}`;
+  }
+
+  function parseUrlToNavSnapshot() {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const hasAny =
+        params.has("cat") ||
+        params.has("sub") ||
+        params.has("q") ||
+        params.has("stock") ||
+        params.has("img") ||
+        params.has("src") ||
+        params.has("sort") ||
+        params.has("page");
+      if (!hasAny) return null;
+
+      const cat = (params.get("cat") || "Todas").trim() || "Todas";
+      const sub = (params.get("sub") || "Todas").trim() || "Todas";
+      const query = (params.get("q") || "").trim();
+      const inStockOnly = params.get("stock") === "0" ? false : true;
+      const withImageOnly = params.get("img") === "1";
+      const rawSrc = (params.get("src") || "all").trim();
+      const validSources = new Set(["all", "web", "drive", "amazon", "internet", "none"]);
+      const imageSource = validSources.has(rawSrc) ? rawSrc : "all";
+      const rawSort = (params.get("sort") || "featured").trim();
+      const validSorts = new Set(["featured", "price-asc", "price-desc", "name-asc", "model-asc"]);
+      const sort = validSorts.has(rawSort) ? rawSort : "featured";
+      const parsedPage = parseInt(params.get("page") || "1", 10);
+      const page = Number.isFinite(parsedPage) && parsedPage >= 1 ? parsedPage : 1;
+
+      return {
+        krashNav: true,
+        navIndex: 0,
+        viewMode: "catalog",
+        category: cat,
+        subcategory: cat === "Todas" ? "Todas" : sub,
+        expandedCategory: cat !== "Todas" ? cat : null,
+        query,
+        page,
+        inStockOnly,
+        withImageOnly,
+        imageSource,
+        sort,
+        overlay: null,
+        modalCode: null,
+        scrollY: 0,
+      };
+    } catch {
+      return null;
+    }
+  }
+
+  function resolveUrlCategories(snap) {
+    if (!snap) return snap;
+    const knownCats = ["Todas", "Promociones", ...CATEGORY_ORDER, ...(state.meta?.categories || [])];
+    const normTarget = normalizeSearch(snap.category || "");
+    const matchedCat = knownCats.find((c) => normalizeSearch(c) === normTarget) || "Todas";
+    let matchedSub = "Todas";
+    if (matchedCat !== "Todas" && snap.subcategory && snap.subcategory !== "Todas") {
+      const normSub = normalizeSearch(snap.subcategory);
+      const subCandidates = new Set();
+      for (const p of state.products) {
+        if (matchedCat === "Promociones") {
+          if (hasPromo(p)) subCandidates.add(p.cat);
+        } else if (p.cat === matchedCat && p.sub) {
+          subCandidates.add(p.sub);
+        }
+      }
+      for (const cand of subCandidates) {
+        if (normalizeSearch(cand) === normSub) {
+          matchedSub = cand;
+          break;
+        }
+      }
+    }
+    return {
+      ...snap,
+      category: matchedCat,
+      subcategory: matchedSub,
+      expandedCategory: matchedCat !== "Todas" ? matchedCat : null,
+    };
+  }
+
+  function getHistoryUrlArg(snap) {
+    if (window.location.protocol === "file:") return undefined;
+    try {
+      const full = buildShareUrl(snap);
+      const parsed = new URL(full);
+      return `${parsed.pathname}${parsed.search}`;
+    } catch {
+      return undefined;
+    }
+  }
+
   function saveCurrentScrollInHistory() {
     try {
       const cur = window.history.state;
@@ -753,7 +872,12 @@
     navIndex += 1;
     const snap = createNavSnapshot({ navIndex, scrollY: 0, ...overrides });
     try {
-      window.history.pushState(snap, "");
+      const urlArg = getHistoryUrlArg(snap);
+      if (urlArg !== undefined) {
+        window.history.pushState(snap, "", urlArg);
+      } else {
+        window.history.pushState(snap, "");
+      }
     } catch {
       // Ignorar si History API no está disponible
     }
@@ -763,7 +887,12 @@
     if (isRestoringHistory) return;
     const snap = createNavSnapshot({ navIndex, scrollY: window.scrollY || 0, ...overrides });
     try {
-      window.history.replaceState(snap, "");
+      const urlArg = getHistoryUrlArg(snap);
+      if (urlArg !== undefined) {
+        window.history.replaceState(snap, "", urlArg);
+      } else {
+        window.history.replaceState(snap, "");
+      }
     } catch {
       // Ignorar si History API no está disponible
     }
@@ -839,6 +968,8 @@
         applyFilters(false);
       } else if (pageChanged) {
         renderCatalog();
+      } else {
+        updateShareButton();
       }
 
       const targetOverlay = snap.overlay || null;
@@ -869,8 +1000,11 @@
     }
   }
 
-  function initHistoryNavigation() {
-    if (!window.history.state?.krashNav) {
+  function initHistoryNavigation(initialUrlSnap = null) {
+    if (initialUrlSnap) {
+      navIndex = 0;
+      replaceNavState(initialUrlSnap);
+    } else if (!window.history.state?.krashNav) {
       navIndex = 0;
       replaceNavState({ navIndex: 0, viewMode: "home", overlay: null, modalCode: null, scrollY: 0 });
     } else {
@@ -1349,8 +1483,61 @@
     els.filtersActiveBadge.classList.toggle("hidden", count === 0);
   }
 
+  function hasShareableSelection() {
+    if (state.viewMode !== "catalog") return false;
+    return (
+      (state.category && state.category !== "Todas") ||
+      (state.subcategory && state.subcategory !== "Todas") ||
+      Boolean(state.query && state.query.trim()) ||
+      !state.inStockOnly ||
+      state.withImageOnly ||
+      (state.imageSource && state.imageSource !== "all") ||
+      (state.sort && state.sort !== "featured")
+    );
+  }
+
+  function updateShareButton() {
+    if (!els.shareViewBtn) return;
+    els.shareViewBtn.classList.toggle("hidden", !hasShareableSelection());
+  }
+
+  function buildShareLabel() {
+    const parts = [];
+    if (state.category && state.category !== "Todas") parts.push(state.category);
+    if (state.subcategory && state.subcategory !== "Todas") parts.push(state.subcategory);
+    if (state.query && state.query.trim()) parts.push(`"${state.query.trim()}"`);
+    if (state.withImageOnly) parts.push("Con imagen");
+    if (!state.inStockOnly) parts.push("Todos (incl. sin stock)");
+    if (state.imageSource && state.imageSource !== "all") {
+      const srcNames = { web: "krash-depot.com", drive: "Google Drive", amazon: "Amazon.com", internet: "Internet", none: "Sin imagen" };
+      parts.push(srcNames[state.imageSource] || state.imageSource);
+    }
+    const label = parts.length ? parts.join(" · ") : "Catálogo Krash Depot";
+    const total = state.filtered.length.toLocaleString("es-VE");
+    return `${label} (${total} artículos) — Catálogo Digital Krash Depot`;
+  }
+
+  async function shareCurrentSelection() {
+    const url = buildShareUrl();
+    const title = buildShareLabel();
+    const text = `Mira esta selección en el Catálogo Digital Krash Depot: ${title}`;
+
+    if (typeof navigator.share === "function") {
+      try {
+        await navigator.share({ title, text, url });
+        return;
+      } catch (err) {
+        if (err && err.name === "AbortError") {
+          return;
+        }
+      }
+    }
+    await copyToClipboard(url, "Enlace de esta selección copiado");
+  }
+
   function renderCatalog() {
     updateFiltersBadge();
+    updateShareButton();
     const total = state.filtered.length;
     const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
     if (state.page > totalPages) state.page = totalPages;
@@ -1360,7 +1547,7 @@
     const slice = state.filtered.slice(start, end);
 
     if (total === 0) {
-      els.resultsSummary.innerHTML = `<strong>0</strong> artículos`;
+      els.resultsSummary.innerHTML = `<strong>0</strong> <span class="results-unit-full">artículos</span><span class="results-unit-short">art.</span>`;
       els.catalogGrid.innerHTML = "";
       els.emptyState.classList.remove("hidden");
       els.pagination.classList.add("hidden");
@@ -1369,7 +1556,7 @@
 
     els.emptyState.classList.add("hidden");
     els.resultsSummary.innerHTML =
-      `<span class="results-range">Mostrando <strong>${start + 1}–${end}</strong> de </span><strong>${total.toLocaleString("es-VE")}</strong> artículos`;
+      `<span class="results-range">Mostrando <strong>${start + 1}–${end}</strong> de </span><strong>${total.toLocaleString("es-VE")}</strong> <span class="results-unit-full">artículos</span><span class="results-unit-short">art.</span>`;
 
     els.catalogGrid.classList.toggle("list-view", state.view === "list");
 
@@ -2163,6 +2350,11 @@
     els.filtersToggleBtn?.addEventListener("click", () => {
       const isOpen = els.filtersToggleBtn.getAttribute("aria-expanded") === "true";
       setFiltersPanelOpen(!isOpen);
+    });
+
+    // Compartir enlace específico de la categoría o filtro activo
+    els.shareViewBtn?.addEventListener("click", () => {
+      shareCurrentSelection();
     });
 
     // Filtros

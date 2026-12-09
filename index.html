@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=20261209e" />
+  <link rel="stylesheet" href="styles.css?v=20261209f" />
 </head>
 <body>
   <!-- Encabezado corporativo Krash Depot -->
@@ -151,6 +151,23 @@
                 </svg>
                 <span>Filtros</span>
                 <span class="filters-active-badge hidden" id="filters-active-badge">0</span>
+              </button>
+
+              <button
+                type="button"
+                id="share-view-btn"
+                class="share-view-btn hidden"
+                aria-label="Compartir enlace de esta selección"
+                title="Compartir enlace de esta categoría o filtro"
+              >
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <circle cx="18" cy="5" r="3"></circle>
+                  <circle cx="6" cy="12" r="3"></circle>
+                  <circle cx="18" cy="19" r="3"></circle>
+                  <line x1="8.59" y1="13.51" x2="15.42" y2="17.49"></line>
+                  <line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line>
+                </svg>
+                <span class="share-btn-label">Compartir</span>
               </button>
 
               <div class="view-switcher" role="group" aria-label="Cambiar vista">
@@ -358,6 +375,6 @@
   <!-- Notificación toast -->
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
-  <script src="app.js?v=20261209e" defer></script>
+  <script src="app.js?v=20261209f" defer></script>
 </body>
 </html>

@@ -1092,6 +1092,46 @@ select {
   line-height: 1;
 }
 
+.share-view-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 11px;
+  border: 1px solid rgba(204, 33, 42, 0.3);
+  border-radius: var(--radius-sm);
+  background: var(--brand-red-soft);
+  color: var(--brand-red-dark);
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: var(--shadow-xs);
+  transition: all var(--transition);
+  white-space: nowrap;
+}
+
+.share-view-btn svg {
+  width: 15px;
+  height: 15px;
+  color: var(--brand-red);
+  flex-shrink: 0;
+}
+
+.share-view-btn:hover {
+  background: var(--brand-red);
+  border-color: var(--brand-red);
+  color: #FFFFFF;
+}
+
+.share-view-btn:hover svg {
+  color: #FFFFFF;
+}
+
+.results-unit-short {
+  display: none;
+}
+
 .filters-panel {
   display: flex;
   flex-wrap: wrap;
@@ -2384,6 +2424,16 @@ select {
     gap: 5px;
   }
 
+  .share-view-btn {
+    width: 34px;
+    height: 34px;
+    padding: 0;
+  }
+
+  .share-btn-label {
+    display: none;
+  }
+
   .filters-panel {
     padding: 10px 12px;
     gap: 10px;
@@ -2495,24 +2545,42 @@ select {
 
   .control-select {
     height: 32px;
-    max-width: 100px;
-    font-size: 0.73rem;
-    padding: 0 20px 0 7px;
-    background-position: right 6px center;
+    max-width: 104px;
+    font-size: 0.72rem;
+    padding: 0 18px 0 7px;
+    background-position: right 5px center;
   }
 
   .filters-toggle-btn {
     height: 32px;
-    padding: 0 7px;
-    font-size: 0.73rem;
-    gap: 4px;
+    padding: 0 6px;
+    font-size: 0.72rem;
+    gap: 3px;
   }
 
   .filters-active-badge {
-    min-width: 16px;
-    height: 16px;
+    min-width: 15px;
+    height: 15px;
     padding: 0 4px;
-    font-size: 0.64rem;
+    font-size: 0.62rem;
+  }
+
+  .share-view-btn {
+    width: 32px;
+    height: 32px;
+  }
+
+  .share-view-btn svg {
+    width: 14px;
+    height: 14px;
+  }
+
+  .results-unit-full {
+    display: none;
+  }
+
+  .results-unit-short {
+    display: inline;
   }
 
   /* Mantener 2 columnas limpias en móvil para ver varios productos apenas se abre la pantalla */
