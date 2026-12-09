@@ -4,6 +4,8 @@
   const PAGE_SIZE = 48;
   const AUTO_REFRESH_MS = 5 * 60 * 1000;
   const QUOTE_STORAGE_KEY = "krash_catalog_quote_v1";
+  const QUOTE_EXPIRES_KEY = "krash_catalog_quote_expires_v1";
+  const QUOTE_TTL_MS = 20 * 60 * 1000; // 20 minutos
 
   const CATEGORY_ORDER = [
     "Línea blanca",
@@ -196,6 +198,8 @@
 
   let toastTimer = null;
   let searchDebounce = null;
+  let quoteExpirationTimer = null;
+  let quoteCountdownInterval = null;
   let isRestoringHistory = false;
   let navIndex = 0;
   let sidebarChangedSelection = false;
@@ -203,18 +207,72 @@
   let vocabList = [];           // [{ word, count, ph }]
   const vocabByPhonetic = new Map();
 
+  function getQuoteExpiresAt() {
+    try {
+      const val = Number(localStorage.getItem(QUOTE_EXPIRES_KEY));
+      return Number.isFinite(val) && val > 0 ? val : 0;
+    } catch {
+      return 0;
+    }
+  }
+
+  function setQuoteExpiresAt(ts) {
+    try {
+      if (ts && ts > 0) {
+        localStorage.setItem(QUOTE_EXPIRES_KEY, String(ts));
+      } else {
+        localStorage.removeItem(QUOTE_EXPIRES_KEY);
+      }
+    } catch {
+      // Ignorar si almacenamiento no está disponible
+    }
+  }
+
+  function hasQuoteItems() {
+    return Object.keys(state.quote || {}).length > 0;
+  }
+
   function loadQuote() {
     try {
       const raw = localStorage.getItem(QUOTE_STORAGE_KEY);
-      return raw ? JSON.parse(raw) : {};
+      if (!raw) {
+        setQuoteExpiresAt(0);
+        return {};
+      }
+      const parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== "object" || Object.keys(parsed).length === 0) {
+        localStorage.removeItem(QUOTE_STORAGE_KEY);
+        setQuoteExpiresAt(0);
+        return {};
+      }
+      const expiresAt = getQuoteExpiresAt();
+      if (expiresAt > 0 && Date.now() >= expiresAt) {
+        localStorage.removeItem(QUOTE_STORAGE_KEY);
+        setQuoteExpiresAt(0);
+        return {};
+      }
+      if (!expiresAt) {
+        setQuoteExpiresAt(Date.now() + QUOTE_TTL_MS);
+      }
+      return parsed;
     } catch {
       return {};
     }
   }
 
-  function saveQuote() {
+  function saveQuote(touchExpiry = true) {
     try {
-      localStorage.setItem(QUOTE_STORAGE_KEY, JSON.stringify(state.quote));
+      if (hasQuoteItems()) {
+        localStorage.setItem(QUOTE_STORAGE_KEY, JSON.stringify(state.quote));
+        if (touchExpiry || !getQuoteExpiresAt()) {
+          setQuoteExpiresAt(Date.now() + QUOTE_TTL_MS);
+        }
+        scheduleQuoteExpiration();
+      } else {
+        localStorage.removeItem(QUOTE_STORAGE_KEY);
+        setQuoteExpiresAt(0);
+        clearQuoteTimers();
+      }
     } catch {
       // Ignorar si almacenamiento no está disponible
     }
@@ -561,6 +619,7 @@
     bindEvents();
     initHistoryNavigation();
     updateQuoteBadge();
+    scheduleQuoteExpiration();
     await loadCatalogData(false);
 
     if (window.history.state?.krashNav && (window.history.state.viewMode === "catalog" || window.history.state.overlay)) {
@@ -569,6 +628,7 @@
 
     // Actualización automática cada 5 minutos
     setInterval(() => {
+      checkQuoteExpiration(true);
       if (document.visibilityState === "visible") {
         loadCatalogData(true);
       }
@@ -576,7 +636,24 @@
 
     document.addEventListener("visibilitychange", () => {
       if (document.visibilityState === "visible") {
+        checkQuoteExpiration(true);
         loadCatalogData(true);
+      }
+    });
+
+    window.addEventListener("focus", () => {
+      checkQuoteExpiration(true);
+    });
+
+    window.addEventListener("pageshow", () => {
+      checkQuoteExpiration(true);
+    });
+
+    window.addEventListener("storage", (e) => {
+      if (e.key === QUOTE_STORAGE_KEY || e.key === QUOTE_EXPIRES_KEY) {
+        state.quote = loadQuote();
+        syncQuoteUI();
+        scheduleQuoteExpiration();
       }
     });
   }
@@ -1500,7 +1577,92 @@
      Cotización (Drawer)
      ======================================================================== */
 
+  function clearQuoteTimers() {
+    if (quoteExpirationTimer) {
+      clearTimeout(quoteExpirationTimer);
+      quoteExpirationTimer = null;
+    }
+    if (quoteCountdownInterval) {
+      clearInterval(quoteCountdownInterval);
+      quoteCountdownInterval = null;
+    }
+  }
+
+  function syncQuoteCardButtons() {
+    if (!els.catalogGrid) return;
+    els.catalogGrid.querySelectorAll('button[data-action="add-quote"][data-code]').forEach((cardBtn) => {
+      const code = cardBtn.getAttribute("data-code");
+      const qty = code ? state.quote[code] || 0 : 0;
+      if (qty > 0) {
+        cardBtn.classList.add("in-quote");
+        cardBtn.textContent = `En lista (${qty})`;
+      } else {
+        cardBtn.classList.remove("in-quote");
+        cardBtn.textContent = "+ Cotizar";
+      }
+    });
+  }
+
+  function syncQuoteUI() {
+    updateQuoteBadge();
+    renderQuoteDrawer();
+    updateModalQuoteButton();
+    syncQuoteCardButtons();
+  }
+
+  function clearQuote({ toastMessage = "" } = {}) {
+    state.quote = {};
+    saveQuote(false);
+    syncQuoteUI();
+    if (toastMessage) {
+      showToast(toastMessage);
+    }
+  }
+
+  function scheduleQuoteExpiration() {
+    if (quoteExpirationTimer) {
+      clearTimeout(quoteExpirationTimer);
+      quoteExpirationTimer = null;
+    }
+    if (!hasQuoteItems()) return;
+
+    let expiresAt = getQuoteExpiresAt();
+    if (!expiresAt) {
+      expiresAt = Date.now() + QUOTE_TTL_MS;
+      setQuoteExpiresAt(expiresAt);
+    }
+
+    const remaining = expiresAt - Date.now();
+    if (remaining <= 0) {
+      checkQuoteExpiration(true);
+      return;
+    }
+
+    quoteExpirationTimer = setTimeout(() => {
+      checkQuoteExpiration(true);
+    }, remaining + 50);
+  }
+
+  function checkQuoteExpiration(showExpiredToast = true) {
+    if (!hasQuoteItems()) {
+      clearQuoteTimers();
+      return false;
+    }
+    const expiresAt = getQuoteExpiresAt();
+    if (expiresAt > 0 && Date.now() >= expiresAt) {
+      clearQuote({
+        toastMessage: showExpiredToast
+          ? "La cotización se limpió automáticamente tras 20 min"
+          : "",
+      });
+      return true;
+    }
+    scheduleQuoteExpiration();
+    return false;
+  }
+
   function addToQuote(code, delta = 1) {
+    checkQuoteExpiration(false);
     const current = state.quote[code] || 0;
     const next = current + delta;
     if (next <= 0) {
@@ -1508,7 +1670,7 @@
     } else {
       state.quote[code] = next;
     }
-    saveQuote();
+    saveQuote(true);
     updateQuoteBadge();
     renderQuoteDrawer();
     updateModalQuoteButton();
@@ -1531,6 +1693,15 @@
     els.quoteCount.textContent = String(totalUnits);
   }
 
+  function formatQuoteRemainingLabel() {
+    const expiresAt = getQuoteExpiresAt();
+    if (!expiresAt) return "";
+    const remainingMs = Math.max(0, expiresAt - Date.now());
+    const minsLeft = Math.ceil(remainingMs / 60000);
+    if (minsLeft <= 1) return " · Se limpia en <1 min";
+    return ` · Se limpia en ${minsLeft} min`;
+  }
+
   function renderQuoteDrawer() {
     const entries = Object.entries(state.quote)
       .map(([code, qty]) => ({ product: productByCode.get(code), qty }))
@@ -1539,7 +1710,8 @@
     const totalUnits = entries.reduce((acc, x) => acc + x.qty, 0);
     const totalAmount = entries.reduce((acc, x) => acc + getEffectivePrice(x.product) * x.qty, 0);
 
-    els.quoteSubtitle.textContent = `${totalUnits} ${totalUnits === 1 ? "artículo seleccionado" : "artículos seleccionados"}`;
+    const baseSubtitle = `${totalUnits} ${totalUnits === 1 ? "artículo seleccionado" : "artículos seleccionados"}`;
+    els.quoteSubtitle.textContent = totalUnits > 0 ? `${baseSubtitle}${formatQuoteRemainingLabel()}` : baseSubtitle;
     els.quoteTotal.textContent = formatPrice(totalAmount);
 
     if (entries.length === 0) {
@@ -1602,13 +1774,29 @@
   }
 
   function openQuoteDrawerUI() {
+    checkQuoteExpiration(false);
     renderQuoteDrawer();
     els.quoteDrawer.classList.remove("hidden");
     syncBodyOverflow();
+    if (quoteCountdownInterval) clearInterval(quoteCountdownInterval);
+    quoteCountdownInterval = setInterval(() => {
+      if (els.quoteDrawer.classList.contains("hidden")) {
+        clearInterval(quoteCountdownInterval);
+        quoteCountdownInterval = null;
+        return;
+      }
+      if (!checkQuoteExpiration(true) && hasQuoteItems()) {
+        renderQuoteDrawer();
+      }
+    }, 15000);
   }
 
   function closeQuoteDrawerUI() {
     els.quoteDrawer.classList.add("hidden");
+    if (quoteCountdownInterval) {
+      clearInterval(quoteCountdownInterval);
+      quoteCountdownInterval = null;
+    }
     syncBodyOverflow();
   }
 
@@ -2074,22 +2262,21 @@
       addToQuote(code, delta);
     });
     els.quoteCopyBtn.addEventListener("click", () => {
+      if (checkQuoteExpiration(true)) return;
       const txt = buildQuoteText();
       if (!txt) return showToast("Tu cotización está vacía");
       copyToClipboard(txt, "Cotización copiada al portapapeles");
     });
     els.quoteWhatsappBtn.addEventListener("click", () => {
+      if (checkQuoteExpiration(true)) return;
       const txt = buildQuoteText();
       if (!txt) return showToast("Tu cotización está vacía");
       window.open(`https://wa.me/584146103460?text=${encodeURIComponent(txt)}`, "_blank", "noopener,noreferrer");
+      clearQuote({ toastMessage: "Cotización enviada por WhatsApp" });
+      closeQuoteDrawer();
     });
     els.quoteClearBtn.addEventListener("click", () => {
-      state.quote = {};
-      saveQuote();
-      updateQuoteBadge();
-      renderQuoteDrawer();
-      renderCatalog();
-      showToast("Cotización vaciada");
+      clearQuote({ toastMessage: "Cotización vaciada" });
     });
   }
 
