@@ -87,9 +87,10 @@ RULES = [
         r"APPLE WATCH|AIRTAG|LENTES INTELIGENTES)\b"
     )),
 
-    # 6. Línea blanca (electrodomésticos mayores: A/A, neveras, congeladores, lavadoras, secadoras, enfriadores, vitrinas y vineras)
+    # 6. Línea blanca (electrodomésticos mayores: A/A, neveras, congeladores, lavadoras, secadoras, enfriadores, vitrinas, vineras y deshumidificadores)
     ("Línea blanca", re.compile(
         r"\b(A/A|AIRE ACONDICIONADO|AIRE VENTANA|SPLIT|FAN COIL|PISO TECHO|CASSETTE \d|"
+        r"(?:PRO-)?DESHUMI(?:DI)?FICADOR\w*|"
         r"NEVERA\w*|REFRIGERADOR\w*|CONGELADOR\w*|FREEZER|ENFRIADOR\w*|DISPENSADOR DE AGUA|"
         r"BEBEDERO|VINOTECA\w*|VINERA\w*|VITRINA VERTICAL|CAVA DE VINO|FABRICADOR DE HIELO|HIELERA ELECTRICA|"
         r"LAVADORA\w*|SECADORA DE ROPA|LAVASECADORA\w*|CENTRO DE LAVADO|LAVAVAJILLAS)\b"
@@ -133,7 +134,7 @@ RULES = [
         r"FUENTE CHOCOLATERA|MAQUINA DE COTUFA|PALOMITERA|MAQUINA DE HIELO|"
         r"PLANCHA DE VAPOR|PLANCHA SECA|PLANCHA DE ROPA|VAPORIZADOR DE PRENDAS|"
         r"ASPIRADORA|ROBOT ASPIRADOR|LIMPIADOR DE MANCHAS|MAQUINA DE COSER|"
-        r"VENTILADOR|ABANICO|CIRCULADOR DE AIRE|ENFRIADOR DE AIRE|DESHUMIDIFICADOR|HUMIDIFICADOR|"
+        r"VENTILADOR|ABANICO|CIRCULADOR DE AIRE|ENFRIADOR DE AIRE|HUMIDIFICADOR|"
         r"CALENTADOR DE AGUA|TERMOTANQUE|DUCHA ELECTRICA|"
         r"SECADOR DE CABELLO|PLANCHA DE CABELLO|RIZADOR|CEPILLO SECADOR|CEPILLO ALISADOR|"
         r"AFEITADORA|BARBERA|CORTADORA DE CABELLO|RECORTADORA|TRIMMER|DEPILADORA|"
@@ -320,6 +321,7 @@ SUBCATEGORY_RULES = {
         ("Congeladores y Enfriadores", re.compile(r"\b(CONGELADOR\w*|FREEZER|ENFRIADOR\w*)\b")),
         ("Lavadoras y Secadoras", re.compile(r"\b(LAVADORA\w*|SECADORA\w*|LAVASECADORA\w*|CENTRO DE LAVADO|LAVAVAJILLAS)\b")),
         ("Dispensadores y Hielo", re.compile(r"\b(DISPENSADOR\w*|DISP\.?\s+DE\s+AGUA|BEBEDERO|HIELO)\b")),
+        ("Deshumidificadores", re.compile(r"\b(?:PRO-)?DESHUMI(?:DI)?FICADOR\w*\b")),
     ],
     "Video": [
         ("Televisores Smart TV", re.compile(r"\b(LED|QLED|OLED|UHD|TELEVISOR|SMART TV|GOOGLE TV|ANDROID TV)\b")),
