@@ -269,6 +269,12 @@ def classify_product(codigo: str, descripcion: str) -> str:
     if "CARRITO DE BAR" in desc or "CARRITO AUXILIAR" in desc or "CARRITO ORGANIZADOR" in desc:
         return "Hogar y Decoración"
 
+    if (
+        re.search(r"\b(MALETA|VALIJA)\b|\b(BOLSO|MORRAL|MOCHILA)\s+(?:PARA|P/)\s*LAPTOP\b", desc)
+        and "HERRAMIENTA" not in desc
+    ):
+        return "Viaje y Recreación"
+
     if "LAMPARA" in desc or "BOMBILLO" in desc or "REFLECTOR" in desc:
         if "REFLECTOR" in desc or "BOMBILLO" in desc:
             return "Ferretería"
