@@ -29,6 +29,13 @@ def _norm_text(text: str) -> str:
     return re.sub(r"\s+", " ", s).strip()
 
 
+VOLTAGE_PROTECTOR_RE = re.compile(
+    r"\b(?:PRO-)?PROTECTOR\s+(?:DE\s+VOLTAJE|D/\s*VOLTAJE|VOLTAJE|DE\s+AIRE\s+ACONDICIONADO|"
+    r"A/A|DE\s+NEVERA|DE\s+EQUIPOS\s+ELECTRONICOS|PARA\s+EQUIPOS\s+ELECTRONICOS|"
+    r"ELECTRONICO\s+MULTIPROPOSITO|MULTIUSO\s+\d+V)\b"
+)
+
+
 # Reglas semánticas ordenadas por prioridad (descripción + tipo de producto)
 RULES = [
     # 1. Bodegón (solo si es explícitamente licor/alimento — los artículos BOD se clasifican directo abajo)
@@ -256,6 +263,9 @@ def classify_product(codigo: str, descripcion: str) -> str:
     if "ESTACION DE BATERIA" in desc or "BATERRY PACK" in desc or "PLANTA ELECTRICA" in desc or "GENERADOR" in desc:
         return "Ferretería"
 
+    if VOLTAGE_PROTECTOR_RE.search(desc):
+        return "Ferretería"
+
     if "CARGADOR" in desc and any(k in desc for k in ("INGCO", "20V", "12V", "TALADRO", "P20S", "BATERIA DE AUTO", "ARRANCADOR")):
         return "Ferretería"
 
@@ -365,9 +375,10 @@ SUBCATEGORY_RULES = {
         ("Ollas y Baterías", re.compile(r"\b(OLLA|OLLAS|SARTEN|CALDERO|BATERIA DE COCINA|ARROCERA|MULTICOOKER|BUDARE|WOK)\b")),
     ],
     "Ferretería": [
+        ("Protectores de Voltaje", VOLTAGE_PROTECTOR_RE),
         ("Herramientas Eléctricas", re.compile(r"\b(TALADRO|ROTOMARTILLO|ESMERIL|AMOLADORA|SIERRA|CALADORA|LIJADORA|DESTORNILLADOR INALAMBRICO|ATORNILLADOR|LLAVE DE IMPACTO|SOLDADOR|CAUTIN|PISTOLA DE CALOR|PISTOLA DE PINTAR|MOTOSIERRA|DESMALEZADORA|SOPLADORA|PLANTA ELECTRICA|GENERADOR|ESTACION DE BATERIA|BATERRY PACK)\b")),
         ("Hidrojets y Compresores", re.compile(r"\b(HIDROJET|HIDROLAVADORA|COMPRESOR|BOMBA|BOMPA|MOTOBOMBA)\b")),
-        ("Protectores y Electricidad", re.compile(r"\b(PROTECTOR|REGLETA|EXTENSION|TOMACORRIENTE|INTERRUPTOR|BREAKER|BOMBILLO|REFLECTOR|CINTA AISLANTE)\b")),
+        ("Electricidad y Regletas", re.compile(r"\b(REGLETA|EXTENSION|TOMACORRIENTE|INTERRUPTOR|BREAKER|BOMBILLO|REFLECTOR|CINTA AISLANTE)\b")),
         ("Baterías y Pilas", re.compile(r"\b(BATERIA|BATERIAS|PILAS|CARGADOR DE BATERIA)\b")),
         ("Lubricantes y Automotriz", re.compile(r"\b(ADITIVO|LUBRICANTE|ACEITE|REFRIGERANTE|LIGA DE FRENO|LIMPIA INYECTOR|GATO HIDRAULICO)\b")),
         ("Seguridad y Cajas Fuertes", re.compile(r"\b(CAJA FUERTE|CAJA D/SEGURIDAD|CANDADO|CERRADURA)\b")),
