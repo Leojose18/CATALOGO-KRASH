@@ -317,7 +317,7 @@ SUBCATEGORY_RULES = {
     ],
     "Audio": [
         ("Audífonos y Auriculares", re.compile(r"\b(AUDIFONO|AUDIFONOS|AURICULAR|AIRPODS|EARBUDS|HEADSET|TWS)\b")),
-        ("Barras de Sonido", re.compile(r"\b(BARRA DE SONIDO|SOUNDBAR)\b")),
+        ("Barras de Sonido", re.compile(r"\b(BARRA DE SONIDO|SOUND\s*BAR|TEATRO EN CASA|HOME THEATER)\b")),
         ("Audio para Auto", re.compile(r"\b(PARA CARRO|P/ AUTO|DE AUTO|AMPLIFICADOR|SUBWOOFER|TWEETER|PIONEER)\b")),
         ("Radios y Micrófonos", re.compile(r"\b(RADIO|MICROFONO|MEGAFONO|KARAOKE)\b")),
         ("Bocinas y Cornetas", re.compile(r"\b(BOCINA|BOCINAS|CORNETA|PARLANTE|ALTAVOZ|SPEAKER|EQUIPO)\b")),
