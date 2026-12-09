@@ -334,7 +334,7 @@ SUBCATEGORY_RULES = {
         ("Smartwatches y Wearables", re.compile(r"\b(RELOJ INTELIGENTE|SMARTWATCH|SMART WATCH|APPLE WATCH|LENTES INTELIGENTES|AIRTAG)\b")),
         ("Impresoras y Escáneres", re.compile(r"\b(IMPRESORA|IMPRESORA MULTIFUNCIONAL|ESCANER|TINTA|CARTUCHO)\b")),
         ("Almacenamiento y Periféricos", re.compile(r"\b(MEMORIA|MICRO SD|PENDRIVE|FLASH|SSD|DISCO|TECLADO|MOUSE|RATON|HUB|GAMING|PLAYSTATION|XBOX|NINTENDO|CONSOLA)\b")),
-        ("Forros y Accesorios", re.compile(r"\b(FORRO|ESTUCHE|VIDRIO|PROTECTOR|LLAVERO)\b")),
+        ("Forros y Accesorios", re.compile(r"\b(?:FORRO\w*|FUNDA\w*|CASE|ESTUCHE|VIDRIO|PROTECTOR|LLAVERO)\b")),
     ],
     "Telefonía": [
         ("Apple iPhone", re.compile(r"\b(IPHONE|APPLE)\b")),
