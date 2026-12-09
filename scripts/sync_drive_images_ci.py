@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
 """
-Sincronizador diario automático de imágenes desde Google Drive para GitHub Actions.
+Sincronizador diario automático de imágenes desde Google Drive para GitHub Actions (Prioridad 2).
 
-Indexa las carpetas oficiales de Google Drive:
-  1. CATALOGO FICHAS (1LeZ4u9NxIk5S_D5TlALZ3NUVqTuZZ4La)
-  2. IMAGENES CATALOGO (1-hbGzlGZu6WQ5Q6oNLKIrjBTSwocF-DG)
+Orden oficial de prioridad de imágenes del Catálogo Digital Krash Depot:
+  0. Overrides verificados manualmente (data/image_overrides.json)
+  1. krash-depot.com (NO se sobrescribe nunca por Drive)
+  2. Google Drive: CATALOGO FICHAS (1LeZ4u9NxIk5S_D5TlALZ3NUVqTuZZ4La) e IMAGENES CATALOGO (1-hbGzlGZu6WQ5Q6oNLKIrjBTSwocF-DG)
+  3. https://www.amazon.com/ (data/amazon_images.json)
+  4. Internet general (data/internet_images.json)
 
 Soporta automáticamente múltiples modos de autenticación (en orden de prioridad):
   1. GDRIVE_SERVICE_ACCOUNT_JSON (Cuenta de servicio de Google Cloud — recomendado)
@@ -35,6 +38,7 @@ from pathlib import Path
 from PIL import Image
 
 from audit_images import (
+    AMAZON_IMAGES_JSON,
     audit_catalog,
     is_placeholder_product,
     load_image_overrides,
@@ -319,6 +323,11 @@ def main() -> int:
         if INTERNET_IMAGES_JSON.exists()
         else {}
     )
+    amazon_catalog = (
+        json.loads(AMAZON_IMAGES_JSON.read_text(encoding="utf-8"))
+        if AMAZON_IMAGES_JSON.exists()
+        else {}
+    )
 
     candidates: list[tuple[dict, dict]] = []
     files_to_download: dict[str, dict] = {}
@@ -333,11 +342,17 @@ def main() -> int:
         if code in verified_overrides or code in blocked_codes or is_placeholder_product(desc):
             continue
 
+        cur_img = p.get("img", "")
+        cur_src = p.get("src", "none") if cur_img else "none"
+
+        # Prioridad 1: krash-depot.com siempre gana sobre Google Drive (Prioridad 2).
+        if cur_src == "web":
+            continue
+
         # Si el producto ya tiene una foto válida de Drive en disco y CATALOGO FICHAS no estuvo accesible,
         # no sobrescribirla con copias más antiguas de IMAGENES CATALOGO.
-        cur_img = p.get("img", "")
         has_valid_drive_img = (
-            p.get("src") == "drive"
+            cur_src == "drive"
             and cur_img.startswith("assets/")
             and (REPO_ROOT / cur_img).exists()
         )
@@ -363,8 +378,8 @@ def main() -> int:
             continue
 
         target_rel = f"assets/products/{drive_hit['id']}.webp"
-        # Aplicar si el artículo no tenía foto, si venía de web/internet, o si hay una ficha más reciente en Drive
-        if cur_img != target_rel or p.get("src") != "drive":
+        # Aplicar si el artículo no tenía foto, si venía de Amazon/Internet (prioridad menor), o si hay ficha más reciente en Drive
+        if cur_img != target_rel or cur_src != "drive":
             candidates.append((p, drive_hit))
             files_to_download[drive_hit["id"]] = drive_hit
 
@@ -406,6 +421,7 @@ def main() -> int:
         drive_by_id=drive_by_id,
         overrides=overrides,
         check_files=True,
+        amazon_catalog=amazon_catalog,
     )
     if issues:
         print(f"[GUARDIAN] Limpiando {len(issues)} conflictos detectados antes de guardar...")

@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """
-Buscador oficial de imágenes de productos en https://www.amazon.com/ para el Catálogo Digital Krash Depot.
+Buscador oficial de imágenes de productos en https://www.amazon.com/ para el Catálogo Digital Krash Depot (Prioridad 3).
 
-Orden de prioridad del catálogo:
-  1. Overrides verificados manualmente (data/image_overrides.json)
+Orden oficial de prioridad del catálogo:
+  0. Overrides verificados manualmente (data/image_overrides.json)
+  1. krash-depot.com (tienda oficial)
   2. Google Drive (CATALOGO FICHAS e IMAGENES CATALOGO)
-  3. Amazon.com (este módulo + caché data/amazon_images.json)  <-- ANTES de buscar en la web general
-  4. krash-depot.com (respaldo web)
-  5. Internet general (data/internet_images.json)
+  3. Amazon.com (este módulo + caché data/amazon_images.json)
+  4. Internet general (data/internet_images.json — última opción)
 
 Nota técnica:
   Amazon.com bloquea scraping HTML directo desde servidores en la nube (HTTP 503 / anti-bot).
@@ -303,9 +303,9 @@ def download_and_optimize_amazon_image(codigo: str, image_url: str) -> str | Non
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Busca imágenes verificadas en Amazon.com antes de la web general")
+    parser = argparse.ArgumentParser(description="Busca imágenes verificadas en Amazon.com (Prioridad 3: después de krash-depot.com y Drive, antes de Internet)")
     parser.add_argument("--limit", type=int, default=40, help="Máximo de productos a consultar por ejecución")
-    parser.add_argument("--include-web", action="store_true", help="También buscar en Amazon para productos que solo tienen foto web/internet")
+    parser.add_argument("--include-internet", action="store_true", help="También buscar en Amazon para productos que solo tienen foto de Internet (última opción)")
     parser.add_argument("--skip-if-unconfigured", action="store_true", help="Salir con código 0 si aún no hay API key de Amazon/CSE configurada")
     args = parser.parse_args()
 
@@ -345,7 +345,7 @@ def main() -> int:
         else {}
     )
 
-    # Priorizar productos con stock sin foto de Drive ni Amazon
+    # Priorizar productos con stock sin foto de krash-depot.com (1), Google Drive (2) ni Amazon (3)
     targets = []
     for p in products:
         code = p.get("c", "")
@@ -354,9 +354,9 @@ def main() -> int:
         if code in verified_overrides or code in blocked_codes or is_placeholder_product(p.get("d", "")):
             continue
         src = p.get("src", "none") if p.get("img") else "none"
-        if src in ("drive", "amazon"):
+        if src in ("web", "drive", "amazon"):
             continue
-        if not args.include_web and src in ("web", "internet"):
+        if not args.include_internet and src == "internet":
             continue
         targets.append(p)
 

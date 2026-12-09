@@ -3,9 +3,12 @@
 Actualizador rápido de precios y stock para GitHub Actions (cada 5 minutos).
 
 - Descarga PRECIOS_ACTUALIZADOS_KRASH.csv directamente desde el enlace público de Google Drive.
-- Conserva todas las imágenes ya resueltas (Google Drive locales en assets/products/,
-  respaldo krash-depot.com e imágenes verificadas de Internet).
-- Para artículos nuevos sin imagen, busca automáticamente en https://www.krash-depot.com/sitemap.xml.
+- Conserva todas las imágenes ya resueltas según la prioridad oficial:
+    0. Overrides verificados (data/image_overrides.json)
+    1. krash-depot.com (se consulta PRIMERO para artículos nuevos sin foto)
+    2. Carpetas de Google Drive (sincronizadas diariamente por daily-sync-drive-images.yml)
+    3. https://www.amazon.com/ (data/amazon_images.json + API oficial)
+    4. Internet general (data/internet_images.json — última opción)
 - Solo sobrescribe data/catalog.json si hubo cambios reales en artículos, precios, stock o imágenes.
 """
 
@@ -160,9 +163,8 @@ def main() -> int:
     print(f"CSV descargado: {len(rows)} filas.")
     all_codes = {norm(r.get("CODIGO") or "") for r in rows if (r.get("CODIGO") or "").strip()}
 
-    # Identificar artículos nuevos sin imagen previa para consultar krash-depot.com
+    # Identificar artículos nuevos o sin imagen previa para consultar krash-depot.com
     parsed = []
-    new_models_to_lookup = set()
     for r in rows:
         codigo = (r.get("CODIGO") or "").strip()
         desc = re.sub(r"\s+", " ", (r.get("DESCRIPCION") or "").strip())
@@ -186,9 +188,6 @@ def main() -> int:
         else:
             existing_img = img_by_code.get(codigo) or (img_by_model.get(nmod) if nmod else None)
 
-        if not existing_img and not is_placeholder and not is_blocked and nmod and len(nmod) >= 4:
-            new_models_to_lookup.add(nmod)
-
         cat = classify_product(codigo, desc)
         parsed.append({
             "c": codigo,
@@ -203,7 +202,64 @@ def main() -> int:
             "is_blocked": is_blocked or is_placeholder,
         })
 
-    # Prioridad antes de krash-depot.com (Web): revisar caché y API oficial de Amazon.com
+    # Prioridad 1: consultar krash-depot.com PRIMERO para artículos nuevos o sin imagen
+    unresolved_items = [
+        item
+        for item in parsed
+        if not item["img_meta"] and not item["is_blocked"]
+    ]
+    web_resolved = {}
+    if unresolved_items:
+        by_last, slugs = fetch_krash_sitemap_index()
+        by_seg = {}
+        by_joined = {}
+        for cand_u, _nslug in slugs:
+            raw_slug = cand_u.rsplit("/", 1)[-1]
+            segs = [norm(s) for s in raw_slug.split("-") if s]
+            for s in segs:
+                if len(s) >= 5 and s not in by_seg:
+                    by_seg[s] = cand_u
+            for i in range(len(segs)):
+                joined = ""
+                for j in range(i, min(len(segs), i + 4)):
+                    joined += segs[j]
+                    if len(joined) >= 5 and joined not in by_joined:
+                        by_joined[joined] = cand_u
+
+        matched_by_code = {}
+        for item in unresolved_items:
+            ncode = norm(item["c"])
+            nmod = item["nmod"]
+            u = by_last.get(ncode) or (by_last.get(nmod) if nmod else None)
+            if not u and ncode in by_seg:
+                u = by_seg[ncode]
+            if not u and nmod and len(nmod) >= 5:
+                u = by_seg.get(nmod) or by_joined.get(nmod)
+            if u:
+                ok, _ = validate_web_match(item["c"], item["d"], item["m"], u, all_codes, overrides)
+                if ok:
+                    matched_by_code[item["c"]] = u
+
+        if matched_by_code:
+            print(f"Consultando {len(matched_by_code)} productos nuevos en krash-depot.com (Prioridad 1)...")
+            unique_urls = sorted(set(matched_by_code.values()))
+            url_imgs = {}
+            with ThreadPoolExecutor(max_workers=10) as ex:
+                futs = {ex.submit(scrape_og_images, u): u for u in unique_urls}
+                for fut in as_completed(futs):
+                    u = futs[fut]
+                    imgs = fut.result()
+                    if imgs:
+                        url_imgs[u] = imgs
+            for code, u in matched_by_code.items():
+                if u in url_imgs:
+                    imgs = url_imgs[u]
+                    entry = {"img": imgs[0], "src": "web", "url": u}
+                    if len(imgs) > 1:
+                        entry["gal"] = imgs[1:5]
+                    web_resolved[code] = entry
+
+    # Prioridad 3 (después de krash-depot.com y Drive diario): revisar caché y API oficial de Amazon.com
     amazon_file = DATA_DIR / "amazon_images.json"
     amazon_catalog = json.loads(amazon_file.read_text(encoding="utf-8")) if amazon_file.exists() else {}
     amazon_updated = False
@@ -215,9 +271,9 @@ def main() -> int:
     amz_searcher = AmazonImageSearcher()
     amz_queries = 0
     for item in parsed:
-        if item["img_meta"] or item["is_blocked"] or item["s"] <= 0:
-            continue
         code = item["c"]
+        if item["img_meta"] or code in web_resolved or item["is_blocked"] or item["s"] <= 0:
+            continue
         cached = amazon_catalog.get(code)
         if cached and cached.get("image_url"):
             ok, _ = validate_amazon_match(
@@ -263,51 +319,6 @@ def main() -> int:
     if amazon_updated:
         amazon_file.write_text(json.dumps(amazon_catalog, indent=2, ensure_ascii=False), encoding="utf-8")
 
-    # Solo consultar sitemap si hay artículos nuevos sin imagen previa ni resuelta en Amazon
-    unresolved_models = {
-        item["nmod"]
-        for item in parsed
-        if not item["img_meta"]
-        and item["c"] not in amazon_resolved
-        and not item["is_blocked"]
-        and item["nmod"]
-        and len(item["nmod"]) >= 4
-    }
-    web_new_imgs = {}
-    if unresolved_models:
-        by_last, slugs = fetch_krash_sitemap_index()
-        matched_urls = {}
-        for nmod in unresolved_models:
-            u = by_last.get(nmod)
-            if not u and len(nmod) >= 6:
-                for cand_u, nslug in slugs:
-                    raw_slug = cand_u.rsplit("/", 1)[-1]
-                    segs = [norm(s) for s in raw_slug.split("-") if s]
-                    if nmod in segs:
-                        u = cand_u
-                        break
-            if u:
-                matched_urls[nmod] = u
-
-        if matched_urls:
-            print(f"Consultando {len(matched_urls)} productos nuevos en krash-depot.com...")
-            unique_urls = sorted(set(matched_urls.values()))
-            url_imgs = {}
-            with ThreadPoolExecutor(max_workers=10) as ex:
-                futs = {ex.submit(scrape_og_images, u): u for u in unique_urls}
-                for fut in as_completed(futs):
-                    u = futs[fut]
-                    imgs = fut.result()
-                    if imgs:
-                        url_imgs[u] = imgs
-            for nmod, u in matched_urls.items():
-                if u in url_imgs:
-                    imgs = url_imgs[u]
-                    entry = {"img": imgs[0], "src": "web", "url": u}
-                    if len(imgs) > 1:
-                        entry["gal"] = imgs[1:5]
-                    web_new_imgs[nmod] = entry
-
     # Cargar promociones activas desde data/promociones.json
     promo_map = {}
     promo_file = DATA_DIR / "promociones.json"
@@ -318,20 +329,26 @@ def main() -> int:
             if nk:
                 promo_map[nk] = round(float(m_price), 2)
 
+    inet_file = DATA_DIR / "internet_images.json"
+    inet_catalog = json.loads(inet_file.read_text(encoding="utf-8")) if inet_file.exists() else {}
+
     products = []
     cat_counts = {}
 
     for item in parsed:
-        meta = item["img_meta"] or amazon_resolved.get(item["c"])
-        if not meta and not item["is_blocked"]:
-            cand = web_new_imgs.get(item["nmod"])
-            if cand and cand.get("url"):
-                ok, _ = validate_web_match(item["c"], item["d"], item["m"], cand["url"], all_codes, overrides)
-                if ok:
-                    meta = cand
+        code = item["c"]
+        meta = item["img_meta"] or web_resolved.get(code) or amazon_resolved.get(code)
+        # Prioridad 4 (última opción): imagen local verificada de Internet si ya existe en assets/products/
+        if not meta and not item["is_blocked"] and code in inet_catalog:
+            safe_code = re.sub(r"[^A-Za-z0-9_-]", "_", code)
+            rel_inet = f"assets/products/inet_{safe_code}.webp"
+            if (REPO_ROOT / rel_inet).exists():
+                meta = {"img": rel_inet, "src": "internet"}
+                if inet_catalog[code].get("page_url"):
+                    meta["url"] = inet_catalog[code]["page_url"]
 
         entry = {
-            "c": item["c"],
+            "c": code,
             "d": item["d"],
             "m": item["m"],
             "p": item["p"],
@@ -348,8 +365,6 @@ def main() -> int:
         products.append(entry)
 
     # Auditoría automática pre-publicación (limpia cualquier conflicto detectado)
-    inet_file = DATA_DIR / "internet_images.json"
-    inet_catalog = json.loads(inet_file.read_text(encoding="utf-8")) if inet_file.exists() else {}
     audit_issues = audit_catalog(
         products,
         inet_catalog=inet_catalog,

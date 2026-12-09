@@ -1,18 +1,20 @@
 # Catálogo Digital — Krash Depot
 
-Catálogo digital interactivo conectado a la lista oficial de precios en Google Drive (`PRECIOS_ACTUALIZADOS_KRASH.csv`), con búsqueda automática de imágenes en la carpeta de Google Drive (`CATALOGO FICHAS`) y respaldo automático en [https://www.krash-depot.com/](https://www.krash-depot.com/).
+Catálogo digital interactivo conectado a la lista oficial de precios en Google Drive (`PRECIOS_ACTUALIZADOS_KRASH.csv`), con búsqueda automática de imágenes siguiendo el orden de prioridad: **1) [https://www.krash-depot.com/](https://www.krash-depot.com/)**, **2) Carpetas de Google Drive (`CATALOGO FICHAS` e `IMAGENES CATALOGO`)**, **3) [https://www.amazon.com/](https://www.amazon.com/)** y **4) Internet (última opción)**.
 
 ## Fuentes de Datos
 
 - **Lista de precios (CSV):** [PRECIOS_ACTUALIZADOS_KRASH.csv](https://drive.google.com/file/d/1nxitwE3crrP7XPcf4qvWBzlCPawWOunb/view)
-- **Carpeta de imágenes (Google Drive):** [Carpeta de Fichas](https://drive.google.com/drive/folders/1LeZ4u9NxIk5S_D5TlALZ3NUVqTuZZ4La)
-- **Respaldo web de imágenes:** [https://www.krash-depot.com/](https://www.krash-depot.com/)
+- **Prioridad 1 — Tienda oficial web:** [https://www.krash-depot.com/](https://www.krash-depot.com/)
+- **Prioridad 2 — Carpetas de imágenes (Google Drive):** [CATALOGO FICHAS](https://drive.google.com/drive/folders/1LeZ4u9NxIk5S_D5TlALZ3NUVqTuZZ4La) e [IMAGENES CATALOGO](https://drive.google.com/drive/folders/1-hbGzlGZu6WQ5Q6oNLKIrjBTSwocF-DG)
+- **Prioridad 3 — Amazon.com:** [https://www.amazon.com/](https://www.amazon.com/) (`data/amazon_images.json`)
+- **Prioridad 4 — Internet (última opción):** `data/internet_images.json`
 
 ## Funcionalidades
 
 - Búsqueda instantánea por **modelo**, **descripción** o **código** (atajo `/`).
 - Navegación por **categorías** con contadores en vivo.
-- Filtros rápidos: **Solo disponibles (Stock > 0)**, **Solo con imagen**, **Fuente de imagen** (Google Drive / `krash-depot.com` / Sin imagen) y ordenamiento por precio, descripción o modelo.
+- Filtros rápidos: **Solo disponibles (Stock > 0)**, **Solo con imagen**, **Fuente de imagen** (`krash-depot.com` / Google Drive / Amazon.com / Internet / Sin imagen) y ordenamiento por precio, descripción o modelo.
 - **Vista en cuadrícula** y **vista en lista**.
 - **Modal de detalle** con galería de imágenes, copiado rápido de modelo y enlace directo a la ficha en `krash-depot.com` cuando aplica.
 - **Armador de Cotización ("Mi Cotización")** con cálculo de total estimado, copia de texto formateado y envío directo por **WhatsApp**.
@@ -27,10 +29,10 @@ python3 scripts/sync_catalog.py
 
 El script:
 1. Descarga la última versión de `PRECIOS_ACTUALIZADOS_KRASH.csv` desde Google Drive.
-2. Indexa todas las carpetas de `CATALOGO FICHAS` en Drive priorizando las más recientes.
-3. Descarga y optimiza a `.webp` las imágenes coincidentes en `assets/products/` (evitando bloqueos de permisos de Drive en el navegador).
-4. Para cualquier artículo sin imagen en Drive, consulta el sitemap y fichas de `https://www.krash-depot.com/`.
-5. Regenera `data/catalog.json`.
+2. Busca primero imágenes válidas en `https://www.krash-depot.com/` a través de su sitemap y fichas.
+3. Para artículos sin imagen en `krash-depot.com`, indexa `CATALOGO FICHAS` e `IMAGENES CATALOGO` en Google Drive y optimiza a `.webp` en `assets/products/`.
+4. Para artículos aún sin imagen, consulta `https://www.amazon.com/` (`data/amazon_images.json`) y, como última opción, Internet (`data/internet_images.json`).
+5. Audita con `scripts/audit_images.py` y regenera `data/catalog.json`.
 
 ## Proceso de Control y Auditoría de Imágenes
 
@@ -63,32 +65,32 @@ Para evitar fotos cruzadas, modelos mal emparejados, marcas/colores incompatible
 2. Si aún no existe foto correcta, agrega el código en `data/image_overrides.json` bajo `blocked_codes` con el motivo.
 3. Ejecuta `python3 scripts/audit_images.py --fix` seguido de `python3 scripts/audit_images.py --strict --check-cat` para verificar **0 errores** antes de publicar.
 
-## Sincronización Diaria de Imágenes desde Google Drive
+## Sincronización Diaria de Imágenes
 
-El workflow `.github/workflows/daily-sync-drive-images.yml` ejecuta `scripts/sync_drive_images_ci.py` **todos los días a las 6:00 AM hora Venezuela (10:00 UTC)** (y también puede lanzarse manualmente desde la pestaña **Actions** en GitHub) para indexar `CATALOGO FICHAS` e `IMAGENES CATALOGO`, descargar únicamente imágenes nuevas en WebP, auditarlas con `audit_images.py --strict` y publicarlas automáticamente.
+El workflow `.github/workflows/daily-sync-drive-images.yml` se ejecuta **todos los días a las 6:00 AM hora Venezuela (10:00 UTC)** (y también puede lanzarse manualmente desde la pestaña **Actions** en GitHub) respetando el orden estricto de prioridad:
+1. **`https://www.krash-depot.com/`** (`scripts/sync_web_images_ci.py`) — Prioridad 1
+2. **Carpetas de Google Drive** (`CATALOGO FICHAS` e `IMAGENES CATALOGO`, `scripts/sync_drive_images_ci.py`) — Prioridad 2
+3. **`https://www.amazon.com/`** (`scripts/fetch_amazon_images.py` + `data/amazon_images.json`) — Prioridad 3
+4. **Internet general** (`data/internet_images.json`) — Última opción (Prioridad 4)
 
-### Configuración de credenciales en GitHub (una sola vez)
-Como ambas carpetas de Drive son privadas, agrega en el repositorio (**Settings → Secrets and variables → Actions**) **una** de estas opciones:
+*(Los overrides verificados manualmente en `data/image_overrides.json` siempre se preservan por encima de cualquier automatización para evitar regresiones.)*
+
+### Configuración de credenciales de Google Drive en GitHub (una sola vez)
+Agrega en el repositorio (**Settings → Secrets and variables → Actions**) **una** de estas opciones:
 
 - **Opción A — OAuth2 (recomendada si `CATALOGO FICHAS` es compartida por terceros):**
   - `GDRIVE_CLIENT_ID`, `GDRIVE_CLIENT_SECRET` y `GDRIVE_REFRESH_TOKEN` (con alcance `https://www.googleapis.com/auth/drive.readonly`).
 - **Opción B — Cuenta de Servicio (Service Account):**
   - `GDRIVE_SERVICE_ACCOUNT_JSON` (JSON completo de la cuenta de servicio de Google Cloud con Drive API habilitada) y compartir las carpetas de Drive con el correo de la cuenta de servicio en modo *Lector*.
-- **Opción C — API Key (solo si las carpetas se comparten como públicas con enlace):**
+- **Opción C — API Key (si las carpetas se comparten como públicas con enlace):**
   - `GDRIVE_API_KEY`.
 
-## Búsqueda Prioritaria de Imágenes en Amazon.com (antes de la web general)
-
-El orden de resolución de imágenes del catálogo es:
-1. **Overrides verificados manualmente** (`data/image_overrides.json`)
-2. **Google Drive** (`CATALOGO FICHAS` e `IMAGENES CATALOGO`)
-3. **Amazon.com** (`scripts/fetch_amazon_images.py` + `data/amazon_images.json`)
-4. **`krash-depot.com`** (respaldo web)
-5. **Internet general** (`data/internet_images.json`)
+### Configuración de búsqueda automática en Amazon.com (Prioridad 3)
 
 Como Amazon.com bloquea el scraping HTML directo desde servidores en la nube (`HTTP 503`), la búsqueda automática utiliza únicamente **APIs oficiales**. Para activarla en GitHub Actions, agrega en **Settings → Secrets and variables → Actions** una de estas dos opciones:
 - **Amazon Product Advertising API 5.0 (PA-API 5.0):** `AMAZON_ACCESS_KEY`, `AMAZON_SECRET_KEY` y `AMAZON_PARTNER_TAG`.
 - **Google Custom Search JSON API restringida a `amazon.com`:** `GOOGLE_CSE_CX` (ID de buscador programable en Google Programmable Search) y `GOOGLE_CSE_API_KEY` (o activa *Custom Search API* en la misma `GDRIVE_API_KEY` existente).
+
 
 
 

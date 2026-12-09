@@ -2,13 +2,19 @@
 """
 Sincronizador del Catálogo Digital Krash Depot.
 
-1. Descarga PRECIOS_ACTUALIZADOS_KRASH.csv desde Google Drive.
-2. Indexa imágenes en la carpeta de Google Drive (priorizando las carpetas más recientes).
-3. Descarga y optimiza a WebP las imágenes de Drive que coinciden con el catálogo
-   (para evitar bloqueos de autenticación de carpetas privadas de Drive en el navegador).
-4. Para artículos sin imagen en Drive, busca automáticamente en https://www.krash-depot.com/
-   a través de su sitemap.xml y extrae las imágenes públicas del producto.
-5. Genera data/catalog.json listo para la aplicación web.
+Orden oficial de prioridad de imágenes:
+  0. Overrides verificados manualmente (data/image_overrides.json)
+  1. https://www.krash-depot.com/ (sitemap oficial y fichas del producto)
+  2. Carpetas de Google Drive (CATALOGO FICHAS e IMAGENES CATALOGO, optimizadas a WebP)
+  3. https://www.amazon.com/ (data/amazon_images.json)
+  4. Internet general (data/internet_images.json — última opción)
+
+Flujo:
+  1. Descarga PRECIOS_ACTUALIZADOS_KRASH.csv desde Google Drive.
+  2. Busca primero imágenes válidas en krash-depot.com.
+  3. Para artículos sin imagen en krash-depot.com, busca en Drive y optimiza a WebP.
+  4. Para artículos aún sin imagen, busca en Amazon.com y como última opción en Internet.
+  5. Audita con scripts/audit_images.py y genera data/catalog.json listo para la web.
 """
 
 import argparse
@@ -30,6 +36,7 @@ from audit_images import (
     audit_catalog,
     load_image_overrides,
     recompute_stats,
+    validate_amazon_match,
     validate_drive_match,
     validate_web_match,
 )
@@ -358,24 +365,35 @@ def main():
     drive_lookup = build_drive_lookup(drive_images)
 
     sitemap_urls = fetch_krash_sitemap(use_cache=args.use_cache)
-    site_slugs = []
     site_by_last = {}
+    site_by_seg = {}
+    site_by_joined = {}
     for u in sitemap_urls:
         slug = u.rsplit("/", 1)[-1]
-        nslug = norm(slug)
-        last_seg = norm(slug.rsplit("-", 1)[-1])
-        site_slugs.append((u, slug, nslug))
+        segs = [norm(s) for s in slug.split("-") if s]
+        if not segs:
+            continue
+        last_seg = segs[-1]
         if len(last_seg) >= 4 and last_seg not in site_by_last:
             site_by_last[last_seg] = u
+        for s in segs:
+            if len(s) >= 5 and s not in site_by_seg:
+                site_by_seg[s] = u
+        for i in range(len(segs)):
+            joined = ""
+            for j in range(i, min(len(segs), i + 4)):
+                joined += segs[j]
+                if len(joined) >= 5 and joined not in site_by_joined:
+                    site_by_joined[joined] = u
 
-    # Paso 1: Emparejar cada artículo con Drive o con krash-depot.com (validado por audit_images)
+    # Paso 1: Emparejar cada artículo priorizando:
+    #   0. Overrides -> 1. krash-depot.com -> 2. Google Drive -> 3. Amazon.com -> 4. Internet
     overrides = load_image_overrides()
     verified_overrides = overrides.get("verified_overrides", {})
     blocked_codes = overrides.get("blocked_codes", {})
     all_codes = {norm(r.get("CODIGO") or "") for r in rows if (r.get("CODIGO") or "").strip()}
     drive_by_id = {d["id"]: d for d in drive_images}
 
-    matched_drive_files = {}  # file_id -> img_meta
     matched_web_urls = set()
     rejected_matches = 0
     preliminary = []
@@ -396,6 +414,23 @@ def main():
         override_entry = verified_overrides.get(codigo)
         is_blocked = codigo in blocked_codes and not override_entry
 
+        # 1. Prioridad 1: krash-depot.com
+        web_url = None
+        if not is_placeholder and not is_blocked and not override_entry:
+            web_url = site_by_last.get(ncode) or (site_by_last.get(nmod) if nmod else None)
+            if not web_url and ncode in site_by_seg:
+                web_url = site_by_seg[ncode]
+            if not web_url and nmod and len(nmod) >= 5:
+                web_url = site_by_seg.get(nmod) or site_by_joined.get(nmod)
+            if web_url:
+                ok, _ = validate_web_match(codigo, desc, modelo, web_url, all_codes, overrides)
+                if ok:
+                    matched_web_urls.add(web_url)
+                else:
+                    web_url = None
+                    rejected_matches += 1
+
+        # 2. Prioridad 2: Google Drive (también se calcula como respaldo por si la página web no tiene og:image)
         drive_hit = None
         if not is_placeholder and not is_blocked and not override_entry:
             if nmod:
@@ -410,37 +445,6 @@ def main():
                     drive_hit = None
                     rejected_matches += 1
 
-        web_url = None
-        if drive_hit:
-            matched_drive_files[drive_hit["id"]] = drive_hit
-        elif not is_placeholder and not is_blocked and not override_entry and nmod:
-            web_url = site_by_last.get(ncode) or site_by_last.get(nmod)
-            if not web_url and len(nmod) >= 5:
-                for u, slug, nslug in site_slugs:
-                    segs = [norm(s) for s in slug.split("-") if s]
-                    if ncode in segs or nmod in segs:
-                        web_url = u
-                        break
-                    # Permitir coincidencia exacta de segmentos adyacentes (ej: tapo-c212 -> TAPOC212)
-                    for i in range(len(segs)):
-                        joined = ""
-                        for j in range(i, min(len(segs), i + 4)):
-                            joined += segs[j]
-                            if joined == nmod:
-                                web_url = u
-                                break
-                        if web_url:
-                            break
-                    if web_url:
-                        break
-            if web_url:
-                ok, _ = validate_web_match(codigo, desc, modelo, web_url, all_codes, overrides)
-                if ok:
-                    matched_web_urls.add(web_url)
-                else:
-                    web_url = None
-                    rejected_matches += 1
-
         preliminary.append({
             "codigo": codigo,
             "desc": desc,
@@ -449,32 +453,15 @@ def main():
             "stock": stock,
             "category": category,
             "sub": classify_subcategory(category, codigo, desc),
-            "drive_hit": drive_hit,
             "web_url": web_url,
+            "drive_hit": drive_hit,
             "override": override_entry,
             "is_blocked": is_blocked,
         })
     if rejected_matches:
         print(f"Coincidencias rechazadas por guardián de imágenes: {rejected_matches}")
 
-    print(f"Coincidencias en Drive (archivos únicos): {len(matched_drive_files)}")
-    print(f"Coincidencias de respaldo en krash-depot.com (URLs únicas): {len(matched_web_urls)}")
-
-    # Paso 2: Descargar y optimizar a WebP las imágenes de Drive
-    print(f"Descargando y optimizando {len(matched_drive_files)} imágenes de Google Drive...")
-    drive_local_paths = {}
-    done = 0
-    with ThreadPoolExecutor(max_workers=args.workers) as ex:
-        futures = [ex.submit(download_and_optimize_drive_image, meta) for meta in matched_drive_files.values()]
-        for fut in as_completed(futures):
-            fid, rel = fut.result()
-            if rel:
-                drive_local_paths[fid] = rel
-            done += 1
-            if done % 100 == 0 or done == len(matched_drive_files):
-                print(f"  Drive imágenes procesadas: {done}/{len(matched_drive_files)}")
-
-    # Paso 3: Extraer imágenes públicas de krash-depot.com (con caché local)
+    # Paso 2 (Prioridad 1): Extraer imágenes públicas de krash-depot.com (con caché local)
     web_cache_file = CACHE_DIR / "krash_web_images.json"
     web_img_cache = {}
     if web_cache_file.exists():
@@ -482,7 +469,7 @@ def main():
 
     urls_to_fetch = [u for u in sorted(matched_web_urls) if u not in web_img_cache]
     if urls_to_fetch:
-        print(f"Consultando {len(urls_to_fetch)} páginas de productos en krash-depot.com...")
+        print(f"Consultando {len(urls_to_fetch)} páginas de productos en krash-depot.com (Prioridad 1)...")
         done = 0
         with ThreadPoolExecutor(max_workers=16) as ex:
             future_map = {ex.submit(scrape_krash_product_images, u): u for u in urls_to_fetch}
@@ -496,7 +483,30 @@ def main():
     else:
         print("Imágenes de krash-depot.com ya están en caché.")
 
-    # Paso 3A: Cargar imágenes verificadas de Amazon.com (prioridad ANTES de respaldo web e Internet)
+    # Paso 3 (Prioridad 2): Descargar y optimizar a WebP solo las imágenes de Drive necesarias
+    matched_drive_files = {}  # file_id -> img_meta
+    for item in preliminary:
+        has_web = bool(item["web_url"] and web_img_cache.get(item["web_url"]))
+        if not item["override"] and not item["is_blocked"] and not has_web and item["drive_hit"]:
+            matched_drive_files[item["drive_hit"]["id"]] = item["drive_hit"]
+
+    print(f"Coincidencias en krash-depot.com (URLs únicas): {len(matched_web_urls)}")
+    print(f"Coincidencias en Google Drive necesarias (archivos únicos): {len(matched_drive_files)}")
+
+    print(f"Descargando y optimizando {len(matched_drive_files)} imágenes de Google Drive (Prioridad 2)...")
+    drive_local_paths = {}
+    done = 0
+    with ThreadPoolExecutor(max_workers=args.workers) as ex:
+        futures = [ex.submit(download_and_optimize_drive_image, meta) for meta in matched_drive_files.values()]
+        for fut in as_completed(futures):
+            fid, rel = fut.result()
+            if rel:
+                drive_local_paths[fid] = rel
+            done += 1
+            if done % 100 == 0 or done == len(matched_drive_files):
+                print(f"  Drive imágenes procesadas: {done}/{len(matched_drive_files)}")
+
+    # Paso 4 (Prioridad 3): Cargar imágenes verificadas de Amazon.com (data/amazon_images.json)
     amazon_file = DATA_DIR / "amazon_images.json"
     amazon_catalog = {}
     if amazon_file.exists():
@@ -507,13 +517,25 @@ def main():
     amazon_local_paths = {}
     amazon_to_download = {}
     for item in preliminary:
-        if not item["drive_hit"] and not item["override"] and not item["is_blocked"]:
+        has_web = bool(item["web_url"] and web_img_cache.get(item["web_url"]))
+        has_drive = bool(item["drive_hit"] and drive_local_paths.get(item["drive_hit"]["id"]))
+        if not item["override"] and not item["is_blocked"] and not has_web and not has_drive:
             amz_entry = amazon_catalog.get(item["codigo"])
             if amz_entry and amz_entry.get("image_url"):
-                amazon_to_download[item["codigo"]] = amz_entry
+                ok, _ = validate_amazon_match(
+                    item["codigo"],
+                    item["desc"],
+                    item["modelo"],
+                    amz_entry.get("title", ""),
+                    amz_entry.get("page_url", ""),
+                    amz_entry.get("image_url", ""),
+                    overrides,
+                )
+                if ok:
+                    amazon_to_download[item["codigo"]] = amz_entry
 
     if amazon_to_download:
-        print(f"Descargando y optimizando {len(amazon_to_download)} imágenes verificadas de Amazon.com...")
+        print(f"Descargando y optimizando {len(amazon_to_download)} imágenes verificadas de Amazon.com (Prioridad 3)...")
         with ThreadPoolExecutor(max_workers=12) as ex:
             futs = {
                 ex.submit(download_and_optimize_amazon_image, code, meta["image_url"]): code
@@ -525,7 +547,7 @@ def main():
                 if rel:
                     amazon_local_paths[code] = rel
 
-    # Paso 3B: Cargar imágenes verificadas de Internet (data/internet_images.json)
+    # Paso 5 (Prioridad 4 — última opción): Cargar imágenes verificadas de Internet (data/internet_images.json)
     inet_file = DATA_DIR / "internet_images.json"
     inet_catalog = {}
     if inet_file.exists():
@@ -533,12 +555,14 @@ def main():
 
     inet_to_download = {}
     for item in preliminary:
+        has_web = bool(item["web_url"] and web_img_cache.get(item["web_url"]))
+        has_drive = bool(item["drive_hit"] and drive_local_paths.get(item["drive_hit"]["id"]))
         if (
-            not item["drive_hit"]
-            and item["codigo"] not in amazon_local_paths
-            and not item["web_url"]
-            and not item["override"]
+            not item["override"]
             and not item["is_blocked"]
+            and not has_web
+            and not has_drive
+            and item["codigo"] not in amazon_local_paths
         ):
             entry = inet_catalog.get(item["codigo"])
             if entry and entry.get("image_url"):
@@ -546,7 +570,7 @@ def main():
 
     inet_local_paths = {}
     if inet_to_download:
-        print(f"Descargando y optimizando {len(inet_to_download)} imágenes verificadas de Internet...")
+        print(f"Descargando y optimizando {len(inet_to_download)} imágenes verificadas de Internet (Prioridad 4)...")
         done = 0
         with ThreadPoolExecutor(max_workers=16) as ex:
             futures = [
@@ -572,7 +596,8 @@ def main():
             if nk:
                 promo_map[nk] = round(float(m_price), 2)
 
-    # Paso 4: Construir data/catalog.json compacto (Override -> Drive -> Amazon.com -> krash-depot.com -> Internet)
+    # Paso 6: Construir data/catalog.json compacto
+    # Orden estricto: Override -> 1. krash-depot.com -> 2. Google Drive -> 3. Amazon.com -> 4. Internet
     products = []
     cat_counts = {}
 
@@ -582,26 +607,25 @@ def main():
         src = "none"
         web_link = ""
 
+        web_imgs = web_img_cache.get(item["web_url"], []) if item["web_url"] else []
+        drive_rel = drive_local_paths.get(item["drive_hit"]["id"]) if item["drive_hit"] else None
+
         if item["override"]:
             img = item["override"].get("img", "")
             src = item["override"].get("src", "internet") if img else "none"
             web_link = item["override"].get("url", "")
-        elif item["drive_hit"]:
-            local_rel = drive_local_paths.get(item["drive_hit"]["id"])
-            if local_rel:
-                img = local_rel
-                src = "drive"
+        elif web_imgs:
+            img = web_imgs[0]
+            gallery = web_imgs[1:5]
+            src = "web"
+            web_link = item["web_url"]
+        elif drive_rel:
+            img = drive_rel
+            src = "drive"
         elif item["codigo"] in amazon_local_paths:
             img = amazon_local_paths[item["codigo"]]
             src = "amazon"
             web_link = amazon_to_download[item["codigo"]].get("page_url", "")
-        elif item["web_url"]:
-            web_imgs = web_img_cache.get(item["web_url"], [])
-            if web_imgs:
-                img = web_imgs[0]
-                gallery = web_imgs[1:5]
-                src = "web"
-                web_link = item["web_url"]
         elif item["codigo"] in inet_local_paths:
             img = inet_local_paths[item["codigo"]]
             src = "internet"

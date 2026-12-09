@@ -1,4 +1,4 @@
-name: Sincronizar imágenes desde Google Drive (diario)
+name: Sincronizar imágenes del catálogo (diario)
 
 on:
   schedule:
@@ -29,7 +29,10 @@ jobs:
       - name: Instalar dependencias de imagen y Google Auth
         run: pip install --quiet pillow google-auth requests
 
-      - name: Sincronizar imágenes nuevas desde carpetas de Google Drive
+      - name: 1) Sincronizar imágenes desde krash-depot.com (Prioridad 1)
+        run: python3 scripts/sync_web_images_ci.py
+
+      - name: 2) Sincronizar imágenes desde carpetas de Google Drive (Prioridad 2)
         env:
           GDRIVE_SERVICE_ACCOUNT_JSON: ${{ secrets.GDRIVE_SERVICE_ACCOUNT_JSON }}
           GDRIVE_CLIENT_ID: ${{ secrets.GDRIVE_CLIENT_ID }}
@@ -38,7 +41,7 @@ jobs:
           GDRIVE_API_KEY: ${{ secrets.GDRIVE_API_KEY }}
         run: python3 scripts/sync_drive_images_ci.py
 
-      - name: Buscar imágenes en Amazon.com (antes de respaldo web)
+      - name: 3) Buscar imágenes en Amazon.com (Prioridad 3, antes de Internet)
         env:
           AMAZON_ACCESS_KEY: ${{ secrets.AMAZON_ACCESS_KEY }}
           AMAZON_SECRET_KEY: ${{ secrets.AMAZON_SECRET_KEY }}
@@ -48,17 +51,17 @@ jobs:
           GDRIVE_API_KEY: ${{ secrets.GDRIVE_API_KEY }}
         run: python3 scripts/fetch_amazon_images.py --limit 60 --skip-if-unconfigured
 
-      - name: Auditar integridad de imágenes y categorías (modo estricto)
+      - name: 4) Auditar integridad de imágenes y categorías (modo estricto)
         run: python3 scripts/audit_images.py --strict --check-cat
 
       - name: Publicar nuevas imágenes si hubo cambios
         run: |
           if git diff --quiet data/catalog.json data/amazon_images.json && [ -z "$(git status --porcelain assets/products)" ]; then
-            echo "No hubo nuevas imágenes en Google Drive ni Amazon.com."
+            echo "No hubo nuevas imágenes en krash-depot.com, Google Drive ni Amazon.com."
           else
             git config user.name "Krash Catalog Bot"
             git config user.email "bot@krash-depot.com"
             git add data/catalog.json data/amazon_images.json assets/products/
-            git commit -m "chore(drive): sincronizar imágenes diarias desde Google Drive y Amazon"
+            git commit -m "chore(images): sincronización diaria (krash-depot -> Drive -> Amazon)"
             git push
           fi
