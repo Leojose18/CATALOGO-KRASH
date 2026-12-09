@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=20261209d" />
+  <link rel="stylesheet" href="styles.css?v=20261209e" />
 </head>
 <body>
   <!-- Encabezado corporativo Krash Depot -->
@@ -119,10 +119,64 @@
 
       <!-- Área principal de productos -->
       <div class="catalog-content">
-        <!-- Barra de filtros y métricas -->
+        <!-- Barra de filtros simplificada -->
         <section class="toolbar" aria-label="Filtros del catálogo">
-          <div class="toolbar-left">
+          <div class="toolbar-main">
             <p class="results-summary" id="results-summary">Cargando catálogo...</p>
+
+            <div class="toolbar-controls">
+              <div class="select-group">
+                <label for="sort-select" class="sr-only">Ordenar artículos</label>
+                <select id="sort-select" class="control-select" title="Ordenar catálogo">
+                  <option value="featured">Destacados</option>
+                  <option value="price-asc">Menor precio</option>
+                  <option value="price-desc">Mayor precio</option>
+                  <option value="name-asc">Nombre A – Z</option>
+                  <option value="model-asc">Modelo A – Z</option>
+                </select>
+              </div>
+
+              <button
+                type="button"
+                id="filters-toggle-btn"
+                class="filters-toggle-btn"
+                aria-expanded="false"
+                aria-controls="filters-panel"
+                title="Mostrar u ocultar opciones de filtro"
+              >
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <line x1="4" y1="6" x2="20" y2="6"></line>
+                  <line x1="7" y1="12" x2="17" y2="12"></line>
+                  <line x1="10" y1="18" x2="14" y2="18"></line>
+                </svg>
+                <span>Filtros</span>
+                <span class="filters-active-badge hidden" id="filters-active-badge">0</span>
+              </button>
+
+              <div class="view-switcher" role="group" aria-label="Cambiar vista">
+                <button type="button" id="view-grid-btn" class="view-btn active" aria-label="Vista en cuadrícula" title="Vista en cuadrícula">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="3" y="3" width="7" height="7" rx="1"></rect>
+                    <rect x="14" y="3" width="7" height="7" rx="1"></rect>
+                    <rect x="3" y="14" width="7" height="7" rx="1"></rect>
+                    <rect x="14" y="14" width="7" height="7" rx="1"></rect>
+                  </svg>
+                </button>
+                <button type="button" id="view-list-btn" class="view-btn" aria-label="Vista en lista" title="Vista en lista">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <line x1="8" y1="6" x2="21" y2="6"></line>
+                    <line x1="8" y1="12" x2="21" y2="12"></line>
+                    <line x1="8" y1="18" x2="21" y2="18"></line>
+                    <line x1="3" y1="6" x2="3.01" y2="6"></line>
+                    <line x1="3" y1="12" x2="3.01" y2="12"></line>
+                    <line x1="3" y1="18" x2="3.01" y2="18"></line>
+                  </svg>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div id="filters-panel" class="filters-panel hidden" role="region" aria-label="Opciones de filtro">
             <div class="quick-toggles">
               <label class="toggle-chip" for="filter-instock">
                 <input type="checkbox" id="filter-instock" checked />
@@ -135,11 +189,9 @@
                 <span>Solo con imagen</span>
               </label>
             </div>
-          </div>
 
-          <div class="toolbar-right">
-            <div class="select-group">
-              <label for="filter-source" class="sr-only">Fuente de imagen</label>
+            <div class="filter-source-group">
+              <label for="filter-source" class="filter-panel-label">Origen:</label>
               <select id="filter-source" class="control-select" title="Filtrar por origen de imagen">
                 <option value="all">Todas las imágenes</option>
                 <option value="web">Solo krash-depot.com</option>
@@ -148,38 +200,6 @@
                 <option value="internet">Solo Internet (verificadas)</option>
                 <option value="none">Sin imagen</option>
               </select>
-            </div>
-
-            <div class="select-group">
-              <label for="sort-select" class="sr-only">Ordenar artículos</label>
-              <select id="sort-select" class="control-select" title="Ordenar catálogo">
-                <option value="featured">Categorías y A – Z</option>
-                <option value="price-asc">Precio: menor a mayor</option>
-                <option value="price-desc">Precio: mayor a menor</option>
-                <option value="name-asc">Descripción: A – Z</option>
-                <option value="model-asc">Modelo: A – Z</option>
-              </select>
-            </div>
-
-            <div class="view-switcher" role="group" aria-label="Cambiar vista">
-              <button type="button" id="view-grid-btn" class="view-btn active" aria-label="Vista en cuadrícula" title="Vista en cuadrícula">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                  <rect x="3" y="3" width="7" height="7" rx="1"></rect>
-                  <rect x="14" y="3" width="7" height="7" rx="1"></rect>
-                  <rect x="3" y="14" width="7" height="7" rx="1"></rect>
-                  <rect x="14" y="14" width="7" height="7" rx="1"></rect>
-                </svg>
-              </button>
-              <button type="button" id="view-list-btn" class="view-btn" aria-label="Vista en lista" title="Vista en lista">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                  <line x1="8" y1="6" x2="21" y2="6"></line>
-                  <line x1="8" y1="12" x2="21" y2="12"></line>
-                  <line x1="8" y1="18" x2="21" y2="18"></line>
-                  <line x1="3" y1="6" x2="3.01" y2="6"></line>
-                  <line x1="3" y1="12" x2="3.01" y2="12"></line>
-                  <line x1="3" y1="18" x2="3.01" y2="18"></line>
-                </svg>
-              </button>
             </div>
           </div>
         </section>
@@ -338,6 +358,6 @@
   <!-- Notificación toast -->
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
-  <script src="app.js?v=20261209d" defer></script>
+  <script src="app.js?v=20261209e" defer></script>
 </body>
 </html>

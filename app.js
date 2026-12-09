@@ -153,6 +153,9 @@
     categoriesList: document.getElementById("categories-list"),
     subcategoriesBar: document.getElementById("subcategories-bar"),
     resultsSummary: document.getElementById("results-summary"),
+    filtersToggleBtn: document.getElementById("filters-toggle-btn"),
+    filtersPanel: document.getElementById("filters-panel"),
+    filtersActiveBadge: document.getElementById("filters-active-badge"),
     filterInStock: document.getElementById("filter-instock"),
     filterWithImg: document.getElementById("filter-with-img"),
     filterSource: document.getElementById("filter-source"),
@@ -826,6 +829,7 @@
       if (els.filterWithImg) els.filterWithImg.checked = state.withImageOnly;
       if (els.filterSource) els.filterSource.value = state.imageSource;
       if (els.sortSelect) els.sortSelect.value = state.sort;
+      updateFiltersBadge();
 
       if (viewChanged) {
         setViewMode(nextViewMode);
@@ -1020,7 +1024,7 @@
           els.subcategoriesBar.innerHTML = pills
             .map(([subName, subCnt]) => {
               const act = state.subcategory === subName ? " active" : "";
-              const lbl = subName === "Todas" ? `Todas en ${state.category}` : subName;
+              const lbl = subName === "Todas" ? "Todas" : subName;
               return `
                 <button type="button" class="sub-pill${act}" data-subcategory="${escapeHtml(subName)}">
                   <span>${escapeHtml(lbl)}</span>
@@ -1030,6 +1034,10 @@
             })
             .join("");
           els.subcategoriesBar.classList.remove("hidden");
+          const activeSubPill = els.subcategoriesBar.querySelector(".sub-pill.active");
+          if (activeSubPill && typeof activeSubPill.scrollIntoView === "function") {
+            activeSubPill.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
+          }
         } else {
           els.subcategoriesBar.classList.add("hidden");
         }
@@ -1324,7 +1332,25 @@
     });
   }
 
+  function setFiltersPanelOpen(open) {
+    if (!els.filtersPanel || !els.filtersToggleBtn) return;
+    els.filtersPanel.classList.toggle("hidden", !open);
+    els.filtersToggleBtn.setAttribute("aria-expanded", open ? "true" : "false");
+  }
+
+  function updateFiltersBadge() {
+    if (!els.filtersToggleBtn || !els.filtersActiveBadge) return;
+    let count = 0;
+    if (!state.inStockOnly) count += 1;
+    if (state.withImageOnly) count += 1;
+    if (state.imageSource && state.imageSource !== "all") count += 1;
+    els.filtersToggleBtn.classList.toggle("has-active", count > 0);
+    els.filtersActiveBadge.textContent = String(count);
+    els.filtersActiveBadge.classList.toggle("hidden", count === 0);
+  }
+
   function renderCatalog() {
+    updateFiltersBadge();
     const total = state.filtered.length;
     const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
     if (state.page > totalPages) state.page = totalPages;
@@ -1334,7 +1360,7 @@
     const slice = state.filtered.slice(start, end);
 
     if (total === 0) {
-      els.resultsSummary.innerHTML = `<strong>0</strong> artículos encontrados`;
+      els.resultsSummary.innerHTML = `<strong>0</strong> artículos`;
       els.catalogGrid.innerHTML = "";
       els.emptyState.classList.remove("hidden");
       els.pagination.classList.add("hidden");
@@ -1343,7 +1369,7 @@
 
     els.emptyState.classList.add("hidden");
     els.resultsSummary.innerHTML =
-      `Mostrando <strong>${start + 1}–${end}</strong> de <strong>${total.toLocaleString("es-VE")}</strong> artículos`;
+      `<span class="results-range">Mostrando <strong>${start + 1}–${end}</strong> de </span><strong>${total.toLocaleString("es-VE")}</strong> artículos`;
 
     els.catalogGrid.classList.toggle("list-view", state.view === "list");
 
@@ -2133,9 +2159,16 @@
       window.scrollTo({ top: 0, behavior: "smooth" });
     });
 
+    // Botón desplegable de filtros secundarios
+    els.filtersToggleBtn?.addEventListener("click", () => {
+      const isOpen = els.filtersToggleBtn.getAttribute("aria-expanded") === "true";
+      setFiltersPanelOpen(!isOpen);
+    });
+
     // Filtros
     els.filterInStock.addEventListener("change", () => {
       state.inStockOnly = els.filterInStock.checked;
+      updateFiltersBadge();
       renderCategories();
       applyFilters(true);
       replaceNavState();
@@ -2143,12 +2176,14 @@
 
     els.filterWithImg.addEventListener("change", () => {
       state.withImageOnly = els.filterWithImg.checked;
+      updateFiltersBadge();
       applyFilters(true);
       replaceNavState();
     });
 
     els.filterSource.addEventListener("change", () => {
       state.imageSource = els.filterSource.value;
+      updateFiltersBadge();
       applyFilters(true);
       replaceNavState();
     });
