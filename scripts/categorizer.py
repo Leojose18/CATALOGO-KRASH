@@ -242,6 +242,14 @@ def classify_product(codigo: str, descripcion: str) -> str:
     if "REBANADORA" in desc:
         return "Línea Hogar"
 
+    if (
+        re.search(r"\b(HIELERAS?|CAVA\s+TERMICA|COOLER\s*/?\s*CAVA|HIELERA/CAVA)\b", desc)
+        and "CAVA DE VINO" not in desc
+        and "HIELERA ELECTRICA" not in desc
+        and "SET PARA BAR" not in desc
+    ):
+        return "Hogar y Decoración"
+
     if code == "BLAFAHFRIG002" or "FABRICADOR DE HIELO FRIGILUX 10KG" in desc:
         return "Línea Hogar"
 
@@ -370,17 +378,23 @@ SUBCATEGORY_RULES = {
         ("Cocinas a Gas y Eléctricas", re.compile(r"\b(COCINA|ESTUFA)\b")),
     ],
     "Línea Hogar": [
-        ("Cuidado Personal", re.compile(r"\b(SECADOR|PLANCHA DE CABELLO|PLANCHA P/CABELLO|RIZADOR|CEPILLO SECADOR|CEPILLO ALISADOR|AFEITADORA|BARBERA|CORTADORA DE CABELLO|RECORTADORA|TRIMMER|DEPILADORA|BALANZA|PESO|MASAJEADOR|TENSIOMETRO|NEBULIZADOR)\b")),
-        ("Licuadoras y Batidoras", re.compile(r"\b(LICUADORA|BATIDORA|PROCESADOR|PICATODO|EXTRACTOR DE JUGO|EXPRIMIDOR)\b")),
+        ("Cuidado Personal", re.compile(r"\b(SECADOR|PLANCHA DE CABELLO|PLANCHA P/CABELLO|RIZADOR|CEPILLO SECADOR|CEPILLO ALISADOR|AFEITADORA|BARBERA|CORTADORA\w*|MAQUINA\s+DE\s+CORTAR\w*|RECORTADORA|TRIMMER|TREMMER|DEPILADORA|ESLTILIZADOR\w*|ESTILIZADOR\w*|MULTISTYLER|ESTERILIZADOR\w*|BALANZA|PESO|MASAJEADOR|TENSIOMETRO|NEBULIZADOR)\b")),
+        ("Calentadores", re.compile(r"\b(CALENTADOR(?:ES)?\s+(?:DE\s+|D/\s*)?AGUA|CALENTADOR\s+AGUA|TERMOTANQUE|DUCHA\s+ELECTRICA)\b")),
+        ("Extractores", re.compile(r"\bEXTRACTOR(?:ES)?\b")),
+        ("Fabricadores de Hielo", re.compile(r"\b(FABRICADOR(?:A|ES)?\s+DE\s+HIELO|MAQUINA\s+(?:DE|PARA\s+HACER)\s+HIELO)\b")),
         ("Cafeteras y Teteras", re.compile(r"\b(CAFETERA|TETERA|HERVIDOR|ESPUMADOR|COLADOR)\b")),
+        ("Moledoras", re.compile(r"\bMOLEDOR(?:A|AS|ES)?\b")),
+        ("Rebanadoras", re.compile(r"\bREBANADORAS?\b")),
+        ("Licuadoras y Batidoras", re.compile(r"\b(LICUADORA|LIC\.?\s+PERSONAL|BATIDORA|PROCESADOR|PICATODO|EXPRIMIDOR)\b")),
         ("Hornos Microondas", re.compile(r"\bMICROONDAS?\b")),
         ("Hornos de Mesa", re.compile(r"\b(HORNOS?|TOSTA\s*HORNOS?|PUERTA\s+FRANCESA)\b")),
         ("Freidoras", re.compile(r"\b(FREIDORAS?|AIR\s*FRI?YER)\b")),
-        ("Sandwicheras, Tostadoras y Parrilleras", re.compile(r"\b(SANDWICHERAS?|WAFLERAS?|PRO-TOSTADORAS?|TOSTADORAS?|TOSTADOR\s+ELECTRICO|PARRILLERAS?|PARRILLAS?|ASADOR)\b")),
+        ("Sandwicheras, Tostadoras y Parrilleras", re.compile(r"\b(SANDWICHERAS?|WAFLERAS?|PRO-TOSTADORAS?|TOSTADORAS?|TOSTADOR\s+ELECTRICO|PARRILLERAS?|PARRILLAS?|ASADOR|CUP\s*CAKE\s+MAKER|COOKIE\s+MAKER|PANINI\s+MAKER|TOST[IY]\s*AREPAS?)\b")),
         ("Planchas y Vaporizadores", re.compile(r"\b(PLANCHA DE VAPOR|PLANCHA SECA|PLANCHA DE ROPA|VAPORIZADOR|PLANCHA\b)")),
         ("Aspiradoras y Limpieza", re.compile(r"\b(ASPIRADORA|LIMPIADOR|MAQUINA DE COSER)\b")),
-        ("Ventiladores y Climatización", re.compile(r"\b(VENTILADOR|ABANICO|CIRCULADOR|ENFRIADOR DE AIRE|HUMIDIFICADOR|DESHUMIDIFICADOR|CALENTADOR DE AGUA|DUCHA ELECTRICA)\b")),
-        ("Ollas y Baterías", re.compile(r"\b(OLLA\b(?!\s+FREIDORA)|OLLAS|SARTEN|CALDERO|BATERIA DE COCINA|ARROCERA|MULTICOOKER|BUDARE|WOK)\b")),
+        ("Ventiladores y Climatización", re.compile(r"\b(VENTILADOR|ABANICO|CIRCULADOR|ENFRIADOR DE AIRE|HUMIDIFICADOR|DESHUMIDIFICADOR)\b")),
+        ("Sartenes y Ollas Eléctricas", re.compile(r"\b(MULTIOLLAS?|MULTICOOKER|OLLA\s+(?:DE|A)\s+PRESION|OLLA\s+ELECTRICA|SARTEN(?:ES)?\s+ELECTRICO(?:S)?|OLLA\s+ARROCERA|ARROCERA)\b")),
+        ("Ollas y Baterías", re.compile(r"\b(OLLA\b(?!\s+FREIDORA)|OLLAS|SARTEN(?:ES)?|CACEROLAS?|CALDERO|BATERIA DE COCINA|BUDARE|WOK)\b")),
     ],
     "Ferretería": [
         ("Protectores de Voltaje", VOLTAGE_PROTECTOR_RE),
@@ -402,6 +416,7 @@ SUBCATEGORY_RULES = {
         ("Snacks y Galletas", re.compile(r"\b(GALLETA|DORITOS|PRINGLES|PEPITO|CHEETOS|RUFFLES|TOSTITOS|PAPAS|SNACK|MANI|PISTACHO|ALMENDRA|COTUFA|PALOMITA|BELVITA|OREO|CLUB SOCIAL|TARTALETA|PLANTILLA|CEREAL|FLAKES)\b")),
     ],
     "Hogar y Decoración": [
+        ("Cavas y Hieleras", re.compile(r"(?<!C/)\b(HIELERAS?|CAVA\s+TERMICA|COOLER\s*/?\s*CAVA|HIELERA/CAVA)\b")),
         ("Ropa de Cama y Sábanas", re.compile(r"\b(SABANA|SABANAS|EDREDON|DUVET|COBIJA|FRAZADA|MANTA|COLCHA|CUBRECAMA|FORRO P/CAMA|FORRO DUVET)\b")),
         ("Almohadas y Cojines", re.compile(r"\b(ALMOHADA|ALMOHADON|COJIN|COJINES|FUNDA)\b")),
         ("Toallas y Baño", re.compile(r"\b(TOALLA|TOALLAS|BATA DE BAÑO|CORTINA D/BAÑO|P/BAÑO|BAÑO|JABON|LAVAMANOS|CEPILLO DE BAÑO)\b")),
