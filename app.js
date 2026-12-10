@@ -341,6 +341,8 @@
     return dp[al][bl];
   }
 
+  let vocabSet = new Set();
+
   function buildVocabulary(products) {
     const freq = new Map();
     for (const p of products) {
@@ -351,6 +353,7 @@
         }
       }
     }
+    vocabSet = new Set(freq.keys());
     vocabByPhonetic.clear();
     vocabList = Array.from(freq.entries())
       .map(([word, count]) => {
@@ -385,38 +388,49 @@
       }
     }
 
-    // 2. Coincidencia fonética (ej: nebera -> nevera, blutut -> bluetooth, microhondas -> microondas)
-    const ph = phoneticEs(term);
-    if (ph.length >= 3 && vocabByPhonetic.has(ph)) {
-      for (const w of vocabByPhonetic.get(ph)) {
-        if (w !== term) {
-          fuzzy.add(w);
-          if (!bestCorrection) bestCorrection = w;
-          if (SYNONYM_MAP.has(w)) {
-            for (const s of SYNONYM_MAP.get(w)) synonyms.add(s);
+    // Si la palabra ya existe exactamente en el vocabulario del catálogo o en sinónimos
+    // (ej. "ninja", "cama", "cava", "horno"), NO expandir por similitud difusa para evitar
+    // falsos positivos como "ninja" -> "niña" (bicicletas de niña) o "cama" -> "cava".
+    const isKnownWord =
+      vocabSet.has(term) ||
+      vocabSet.has(stem) ||
+      SYNONYM_MAP.has(term) ||
+      SYNONYM_MAP.has(stem);
+
+    if (!isKnownWord) {
+      // 2. Coincidencia fonética (ej: nebera -> nevera, blutut -> bluetooth, microhondas -> microondas)
+      const ph = phoneticEs(term);
+      if (ph.length >= 3 && vocabByPhonetic.has(ph)) {
+        for (const w of vocabByPhonetic.get(ph)) {
+          if (w !== term) {
+            fuzzy.add(w);
+            if (!bestCorrection) bestCorrection = w;
+            if (SYNONYM_MAP.has(w)) {
+              for (const s of SYNONYM_MAP.get(w)) synonyms.add(s);
+            }
           }
         }
       }
-    }
 
-    // 3. Tolerancia ortográfica (Damerau-Levenshtein) contra el vocabulario real del catálogo
-    if (term.length >= 4 && !/\d/.test(term)) {
-      const maxD = term.length >= 6 ? 2 : 1;
-      let checked = 0;
-      for (let i = 0; i < vocabList.length && checked < 1600; i++) {
-        const v = vocabList[i];
-        if (Math.abs(v.word.length - term.length) > maxD) continue;
-        checked++;
-        const d = damerauDist(term, v.word, maxD);
-        if (d > 0 && d <= maxD) {
-          fuzzy.add(v.word);
-          if (!bestCorrection || d === 1) {
-            bestCorrection = v.word;
+      // 3. Tolerancia ortográfica (Damerau-Levenshtein) contra el vocabulario real del catálogo
+      if (term.length >= 4 && !/\d/.test(term)) {
+        const maxD = term.length >= 6 ? 2 : 1;
+        let checked = 0;
+        for (let i = 0; i < vocabList.length && checked < 1600; i++) {
+          const v = vocabList[i];
+          if (Math.abs(v.word.length - term.length) > maxD) continue;
+          checked++;
+          const d = damerauDist(term, v.word, maxD);
+          if (d > 0 && d <= maxD) {
+            fuzzy.add(v.word);
+            if (!bestCorrection || d === 1) {
+              bestCorrection = v.word;
+            }
+            if (SYNONYM_MAP.has(v.word)) {
+              for (const s of SYNONYM_MAP.get(v.word)) synonyms.add(s);
+            }
+            if (fuzzy.size >= 8) break;
           }
-          if (SYNONYM_MAP.has(v.word)) {
-            for (const s of SYNONYM_MAP.get(v.word)) synonyms.add(s);
-          }
-          if (fuzzy.size >= 8) break;
         }
       }
     }
