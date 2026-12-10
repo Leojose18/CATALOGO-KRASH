@@ -2198,8 +2198,20 @@
       window.scrollTo({ top: 0, behavior: "smooth" });
     }
 
+    const searchForm = document.getElementById("search-form");
+    searchForm?.addEventListener("submit", (e) => {
+      e.preventDefault();
+      commitGlobalSearch();
+    });
+
+    els.searchInput.addEventListener("search", () => {
+      if (els.searchInput.value.trim().length > 0) {
+        commitGlobalSearch();
+      }
+    });
+
     els.searchInput.addEventListener("keydown", (e) => {
-      if (e.key === "Enter") {
+      if (e.key === "Enter" || e.keyCode === 13 || e.which === 13) {
         e.preventDefault();
         if (state.sugOpen && state.sugIndex >= 0) {
           const items = els.searchSuggestions.querySelectorAll(".sug-item, .sug-footer");
