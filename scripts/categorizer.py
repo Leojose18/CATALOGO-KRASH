@@ -54,11 +54,11 @@ RULES = [
         r"CONTROL REMOTO UNIVERSAL|CONTROL REMOTO P/TV|CABLE HDMI)\b)"
     )),
 
-    # 3. Audio (bocinas, cornetas, barras de sonido, audífonos, micrófonos, radios, amplificadores)
+    # 3. Audio (bocinas, cornetas, barras de sonido, audífonos, radios, amplificadores)
     ("Audio", re.compile(
         r"\b(BOCINA|BOCINAS|CORNETA|PARLANTE|ALTAVOZ|SOUNDBAR|BARRA DE SONIDO|"
         r"SUBWOOFER|AMPLIFICADOR|AUDIFONO|AUDIFONOS|AURICULAR|AIRPODS|EARBUDS|HEADSET|"
-        r"MICROFONO|RADIO PORTATIL|RADIORRELOJ|EQUIPO DE SONIDO|EQUIPO P/ AUTO|"
+        r"RADIO PORTATIL|RADIORRELOJ|EQUIPO DE SONIDO|EQUIPO P/ AUTO|"
         r"REPRODUCTOR MP3|REPRODUCTOR DE AUTO|TWEETER|MEGAFONO|KARAOKE)\b"
     )),
 
@@ -67,13 +67,14 @@ RULES = [
         r"^(CELULAR\b|SMARTPHONE\b|TELEFONO\b|APPLE IPHONE\b|IPHONE\b|SAMSUNG GALAXY [ASMZ]\d|HONOR [X\d]|INFINIX\b|TECNO\b|XIAOMI REDMI\b|MOTO [GE]\d)"
     )),
 
-    # 5. Tecnología (laptops, PCs, tablets, monitores, impresoras, routers, cámaras, almacenamiento, gaming Y accesorios móviles: cargadores, cables, powerbanks, soportes, estabilizadores, smartwatches, forros de celular)
+    # 5. Tecnología (laptops, PCs, tablets, monitores, impresoras, routers, cámaras, micrófonos, almacenamiento, gaming Y accesorios móviles: cargadores, cables, powerbanks, soportes, estabilizadores, smartwatches, forros de celular)
     ("Tecnología", re.compile(
         r"\b(LAPTOP|NOTEBOOK|COMPUTADOR|ALL IN ONE|DESKTOP|MINI PC|TABLET|IPAD|"
         r"MONITOR|IMPRESORA|IMPRESORA MULTIFUNCIONAL|ESCANER|TINTA EPSON|TINTA CANON|CARTUCHO|"
         r"ROUTER|MODEM|REPETIDOR WI-?FI|EXTENSOR WI-?FI|SWITCH RED|ACCESS POINT|"
         r"ADAPTADOR USB|ADAPTADOR WI-?FI|TARJETA DE RED|HUB USB|DOCKING|"
         r"CAMARA DE SEG|CAMARA WI-?FI|CAMARA IP|TAPO|EZVIZ|CCTV|DVR|NVR|WEBCAM|"
+        r"MICROFONOS?|LAVALIER|"
         r"TECLADO|MOUSE|RATON|ALFOMBRILLA MOUSE|MOUSEPAD|"
         r"MEMORIA MICRO SD|MICRO SD|PENDRIVE|FLASH DRIVE|DISCO DURO|SSD|RAM DDR|"
         r"UPS|REGULADOR DE VOLTAJE P/PC|"
@@ -83,7 +84,7 @@ RULES = [
         r"POWER BANK|POWERBANK|BATERIA PORTATIL|BATERIA PARA YEZZ|BATERIA PARA CELULAR|"
         r"FORRO DE SILICON PARA TELEFONO|ESTUCHE P/CEL|VIDRIO TEMPLADO|PROTECTOR DE PANTALLA|"
         r"SOPORTE DE TELEFONO|SOPORTE MAGNETICO PARA CARRO|BASE DE CARRO|BASE DE MOTOCICLETA|"
-        r"ESTABILIZADOR|GIMBAL|TRIPODE|SELFIE|ARO DE LUZ|SMARTWATCH|SMART WATCH|RELOJ INTELIGENTE|"
+        r"ESTABILIZADOR|GIMBAL|TRIPODE|BASE DE CARRO|SELFIE|ARO DE LUZ|SMARTWATCH|SMART WATCH|RELOJ INTELIGENTE|"
         r"APPLE WATCH|AIRTAG|LENTES INTELIGENTES)\b"
     )),
 
@@ -331,8 +332,8 @@ SUBCATEGORY_RULES = {
     "Audio": [
         ("Audífonos y Auriculares", re.compile(r"\b(AUDIFONO|AUDIFONOS|AURICULAR|AIRPODS|EARBUDS|HEADSET|TWS)\b")),
         ("Barras de Sonido", re.compile(r"\b(BARRA DE SONIDO|SOUND\s*BAR|TEATRO EN CASA|HOME THEATER)\b")),
-        ("Audio para Auto", re.compile(r"\b(PARA CARRO|P/ AUTO|DE AUTO|AMPLIFICADOR|SUBWOOFER|TWEETER|PIONEER)\b")),
-        ("Radios y Micrófonos", re.compile(r"\b(RADIO|MICROFONO|MEGAFONO|KARAOKE)\b")),
+        ("Audio para Auto", re.compile(r"\b(PARA CARRO|PARA AUTO|P/ AUTO|DE AUTO|AMPLIFICADOR|SUBWOOFER|TWEETER|PIONEER)\b")),
+        ("Radios", re.compile(r"\b(RADIO|RADIORRELOJ|MEGAFONO)\b")),
         ("Bocinas y Cornetas", re.compile(r"\b(BOCINA|BOCINAS|CORNETA|PARLANTE|ALTAVOZ|SPEAKER|EQUIPO)\b")),
     ],
     "Tecnología": [
@@ -341,6 +342,7 @@ SUBCATEGORY_RULES = {
         ("Cámaras de Seguridad", re.compile(r"\b(CAMARA|TAPO|EZVIZ|CCTV|DVR|NVR|WEBCAM)\b")),
         ("Redes y Wi-Fi", re.compile(r"\b(ROUTER|MODEM|REPETIDOR|EXTENSOR|SWITCH|ACCESS POINT|ADAPTADOR USB|ADAPTADOR (?:PARA SISTEMA )?WI-?FI|TARJETA DE RED)\b")),
         ("Monitores", re.compile(r"\bMONITOR(?:ES)?\b(?!\s+(?:CARDIACO|DE PRESION|DE BEBE|FETAL))")),
+        ("Micrófonos", re.compile(r"\b(MICROFONOS?|LAVALIER)\b")),
         ("Laptops y Tablets", re.compile(r"\b(LAPTOP|NOTEBOOK|COMPUTADOR|ALL IN ONE|DESKTOP|MINI PC|TABLET|IPAD)\b")),
         ("Power Banks y Baterías", re.compile(r"\b(POWER BANK|POWERBANK|BATERIA|UPS)\b")),
         ("Estabilizadores y Soportes", re.compile(r"\b(ESTABILIZADOR|GIMBAL|TRIPODE|BASE DE CARRO|BASE DE MOTOCICLETA|SOPORTE|SELFIE|ARO DE LUZ)\b")),
