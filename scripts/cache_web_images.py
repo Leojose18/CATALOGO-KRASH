@@ -131,8 +131,11 @@ def cache_image_list(urls: list[str]) -> list[str]:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Cachear localmente imágenes Postimage en WebP")
-    parser.add_argument("--workers", type=int, default=20, help="Hilos de descarga concurrentes")
+    parser.add_argument("--workers", type=int, default=8, help="Hilos de descarga concurrentes")
+    parser.add_argument("--retries", type=int, default=4, help="Reintentos por imagen")
+    parser.add_argument("--timeout", type=int, default=18, help="Timeout HTTP por intento (s)")
     parser.add_argument("--primary-only", action="store_true", help="Cachear solo imágenes principales (img)")
+    parser.add_argument("--in-stock-only", action="store_true", help="Cachear solo productos con stock > 0")
     args = parser.parse_args()
 
     if not CATALOG_JSON.exists():
@@ -144,6 +147,8 @@ def main() -> int:
 
     unique_urls: set[str] = set()
     for p in products:
+        if args.in_stock_only and p.get("s", 0) <= 0:
+            continue
         if needs_local_cache(p.get("img", "")):
             unique_urls.add(p["img"])
         if not args.primary_only:
@@ -151,7 +156,11 @@ def main() -> int:
                 if needs_local_cache(g):
                     unique_urls.add(g)
 
-    print(f"URLs únicas de Postimage por cachear: {len(unique_urls)} (workers={args.workers})", flush=True)
+    print(
+        f"URLs únicas de Postimage por cachear: {len(unique_urls)} "
+        f"(workers={args.workers}, retries={args.retries}, timeout={args.timeout}s)",
+        flush=True,
+    )
     if not unique_urls:
         print("No hay URLs externas de Postimage pendientes.", flush=True)
         return 0
@@ -161,7 +170,10 @@ def main() -> int:
     done = 0
 
     with ThreadPoolExecutor(max_workers=max(1, args.workers)) as ex:
-        futs = {ex.submit(cache_remote_image_to_webp, u): u for u in unique_urls}
+        futs = {
+            ex.submit(cache_remote_image_to_webp, u, args.retries, args.timeout): u
+            for u in unique_urls
+        }
         for fut in as_completed(futs):
             u = futs[fut]
             res = fut.result()
