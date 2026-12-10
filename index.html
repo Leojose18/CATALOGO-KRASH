@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=20261210g" />
+  <link rel="stylesheet" href="styles.css?v=20261210i" />
 </head>
 <body>
   <!-- Encabezado corporativo Krash Depot -->
@@ -270,6 +270,14 @@
         </div>
       </div>
       <div class="footer-sources">
+        <span class="visit-counter" id="visit-counter" title="Visitas registradas al catálogo" aria-live="polite">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"></path>
+            <circle cx="12" cy="12" r="3"></circle>
+          </svg>
+          <span>Visitas:</span>
+          <strong id="visit-counter-value">—</strong>
+        </span>
         <a href="https://www.krash-depot.com/" target="_blank" rel="noopener noreferrer" class="footer-link">krash-depot.com ↗</a>
       </div>
     </div>
@@ -408,6 +416,6 @@
   <!-- Notificación toast -->
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
-  <script src="app.js?v=20261210h" defer></script>
+  <script src="app.js?v=20261210i" defer></script>
 </body>
 </html>

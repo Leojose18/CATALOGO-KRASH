@@ -2513,6 +2513,39 @@ select {
   color: var(--ink-muted);
 }
 
+.footer-sources {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+
+.visit-counter {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-canvas);
+  font-size: 0.74rem;
+  color: var(--ink-muted);
+  line-height: 1.2;
+}
+
+.visit-counter svg {
+  width: 13px;
+  height: 13px;
+  color: var(--brand-red);
+  flex-shrink: 0;
+}
+
+.visit-counter strong {
+  color: var(--ink-primary);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
 .footer-link {
   font-size: 0.84rem;
   font-weight: 700;

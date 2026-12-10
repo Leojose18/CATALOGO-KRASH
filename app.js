@@ -169,6 +169,7 @@
     catalogGrid: document.getElementById("catalog-grid"),
     pagination: document.getElementById("pagination"),
     footerStats: document.getElementById("footer-stats"),
+    visitCounterValue: document.getElementById("visit-counter-value"),
     // Modal
     modal: document.getElementById("product-modal"),
     modalCloseBtn: document.getElementById("modal-close-btn"),
@@ -644,8 +645,33 @@
     }
   }
 
+  async function registerPageVisit() {
+    if (!els.visitCounterValue) return;
+    const CACHE_KEY = "krash_visit_count_cache";
+    const API_URL = "https://abacus.jasoncameron.dev/hit/catalogo-krash-depot/visitas";
+    try {
+      const resp = await fetch(API_URL, { cache: "no-store" });
+      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+      const data = await resp.json();
+      if (typeof data?.value === "number" && Number.isFinite(data.value)) {
+        els.visitCounterValue.textContent = data.value.toLocaleString("es-VE");
+        try { localStorage.setItem(CACHE_KEY, String(data.value)); } catch {}
+        return;
+      }
+    } catch {
+      // Fallback silencioso si la red bloquea el contador externo
+    }
+    try {
+      const cached = Number(localStorage.getItem(CACHE_KEY));
+      if (Number.isFinite(cached) && cached > 0) {
+        els.visitCounterValue.textContent = cached.toLocaleString("es-VE");
+      }
+    } catch {}
+  }
+
   async function init() {
     bindEvents();
+    registerPageVisit();
     const initialUrlSnap = parseUrlToNavSnapshot();
     initHistoryNavigation(initialUrlSnap);
     updateQuoteBadge();
