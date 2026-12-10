@@ -1374,11 +1374,6 @@ select {
   color: var(--src-drive-text);
 }
 
-.badge-amazon {
-  background: #FFF3E0;
-  color: #B45309;
-}
-
 .badge-web {
   background: var(--src-web-bg);
   color: var(--src-web-text);

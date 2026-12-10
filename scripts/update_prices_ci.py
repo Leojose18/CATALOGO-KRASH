@@ -7,8 +7,7 @@ Actualizador rápido de precios y stock para GitHub Actions (cada 5 minutos).
     0. Overrides verificados (data/image_overrides.json)
     1. krash-depot.com (se consulta PRIMERO para artículos nuevos sin foto)
     2. Carpetas de Google Drive (sincronizadas diariamente por daily-sync-drive-images.yml)
-    3. https://www.amazon.com/ (data/amazon_images.json + API oficial)
-    4. Internet general (data/internet_images.json — última opción)
+    3. Internet general (data/internet_images.json — última opción)
 - Solo sobrescribe data/catalog.json si hubo cambios reales en artículos, precios, stock o imágenes.
 """
 
@@ -289,66 +288,6 @@ def main() -> int:
                         entry["gal"] = imgs[1:5]
                     web_resolved[code] = entry
 
-    # Prioridad 3 (después de krash-depot.com y Drive diario): revisar caché y API oficial de Amazon.com
-    amazon_file = DATA_DIR / "amazon_images.json"
-    amazon_catalog = json.loads(amazon_file.read_text(encoding="utf-8")) if amazon_file.exists() else {}
-    amazon_updated = False
-    amazon_resolved = {}
-
-    from fetch_amazon_images import AmazonImageSearcher, download_and_optimize_amazon_image
-    from audit_images import validate_amazon_match
-
-    amz_searcher = AmazonImageSearcher()
-    amz_queries = 0
-    for item in parsed:
-        code = item["c"]
-        if item["img_meta"] or code in web_resolved or item["is_blocked"] or item["s"] <= 0:
-            continue
-        cached = amazon_catalog.get(code)
-        if cached and cached.get("image_url"):
-            ok, _ = validate_amazon_match(
-                code, item["d"], item["m"],
-                cached.get("title", ""), cached.get("page_url", ""), cached.get("image_url", ""),
-                overrides,
-            )
-            if ok:
-                rel = download_and_optimize_amazon_image(code, cached["image_url"])
-                if rel:
-                    entry = {"img": rel, "src": "amazon"}
-                    if cached.get("page_url"):
-                        entry["url"] = cached["page_url"]
-                    amazon_resolved[code] = entry
-                    continue
-
-        if amz_searcher.is_configured and amz_queries < 15:
-            amz_queries += 1
-            for cand in amz_searcher.search(item["d"], item["m"]):
-                ok, _ = validate_amazon_match(
-                    code, item["d"], item["m"],
-                    cand.get("title", ""), cand.get("page_url", ""), cand.get("image_url", ""),
-                    overrides,
-                )
-                if not ok:
-                    continue
-                rel = download_and_optimize_amazon_image(code, cand["image_url"])
-                if rel:
-                    amazon_catalog[code] = {
-                        "model": item["m"],
-                        "asin": cand.get("asin", ""),
-                        "image_url": cand["image_url"],
-                        "page_url": cand.get("page_url", ""),
-                        "title": cand.get("title", ""),
-                    }
-                    amazon_updated = True
-                    entry = {"img": rel, "src": "amazon"}
-                    if cand.get("page_url"):
-                        entry["url"] = cand["page_url"]
-                    amazon_resolved[code] = entry
-                    break
-
-    if amazon_updated:
-        amazon_file.write_text(json.dumps(amazon_catalog, indent=2, ensure_ascii=False), encoding="utf-8")
-
     # Cargar promociones activas desde data/promociones.json
     promo_map = {}
     promo_file = DATA_DIR / "promociones.json"
@@ -367,8 +306,8 @@ def main() -> int:
 
     for item in parsed:
         code = item["c"]
-        meta = item["img_meta"] or web_resolved.get(code) or amazon_resolved.get(code)
-        # Prioridad 4 (última opción): imagen local verificada de Internet si ya existe en assets/products/
+        meta = item["img_meta"] or web_resolved.get(code)
+        # Prioridad 3 (última opción): imagen local verificada de Internet si ya existe en assets/products/
         if not meta and not item["is_blocked"] and code in inet_catalog:
             safe_code = re.sub(r"[^A-Za-z0-9_-]", "_", code)
             rel_inet = f"assets/products/inet_{safe_code}.webp"
@@ -400,7 +339,6 @@ def main() -> int:
         inet_catalog=inet_catalog,
         overrides=overrides,
         check_files=True,
-        amazon_catalog=amazon_catalog,
     )
     if audit_issues:
         print(f"[GUARDIAN] Limpiando {len(audit_issues)} conflictos de imagen detectados antes de publicar...")

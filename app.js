@@ -683,9 +683,6 @@
     }
 
     if (stats) {
-      const amzPart = stats.withAmazonImage
-        ? ` + ${stats.withAmazonImage.toLocaleString("es-VE")} Amazon`
-        : "";
       const inetPart = stats.withInternetImage
         ? ` + ${stats.withInternetImage.toLocaleString("es-VE")} Internet`
         : "";
@@ -693,7 +690,7 @@
         `${stats.total.toLocaleString("es-VE")} artículos en lista · ` +
         `${stats.inStock.toLocaleString("es-VE")} disponibles · ` +
         `${stats.withWebImage.toLocaleString("es-VE")} krash-depot.com + ` +
-        `${stats.withDriveImage.toLocaleString("es-VE")} Drive${amzPart}${inetPart}`;
+        `${stats.withDriveImage.toLocaleString("es-VE")} Drive${inetPart}`;
     }
   }
 
@@ -783,7 +780,7 @@
       const inStockOnly = params.get("stock") === "0" ? false : true;
       const withImageOnly = params.get("img") === "1";
       const rawSrc = (params.get("src") || "all").trim();
-      const validSources = new Set(["all", "web", "drive", "amazon", "internet", "none"]);
+      const validSources = new Set(["all", "web", "drive", "internet", "none"]);
       const imageSource = validSources.has(rawSrc) ? rawSrc : "all";
       const rawSort = (params.get("sort") || "featured").trim();
       const validSorts = new Set(["featured", "price-asc", "price-desc", "name-asc", "model-asc"]);
@@ -1509,7 +1506,7 @@
     if (state.withImageOnly) parts.push("Con imagen");
     if (!state.inStockOnly) parts.push("Todos (incl. sin stock)");
     if (state.imageSource && state.imageSource !== "all") {
-      const srcNames = { web: "krash-depot.com", drive: "Google Drive", amazon: "Amazon.com", internet: "Internet", none: "Sin imagen" };
+      const srcNames = { web: "krash-depot.com", drive: "Google Drive", internet: "Internet", none: "Sin imagen" };
       parts.push(srcNames[state.imageSource] || state.imageSource);
     }
     const label = parts.length ? parts.join(" · ") : "Catálogo Krash Depot";
@@ -1588,8 +1585,6 @@
     const srcBadge =
       p._src === "drive"
         ? `<span class="badge badge-drive">Drive</span>`
-        : p._src === "amazon"
-        ? `<span class="badge badge-amazon">Amazon</span>`
         : p._src === "web"
         ? `<span class="badge badge-web">Web</span>`
         : p._src === "internet"
@@ -1706,8 +1701,6 @@
         ? "krash-depot.com (Tienda Oficial)"
         : p._src === "drive"
         ? "Google Drive (Catálogo Fichas)"
-        : p._src === "amazon"
-        ? "Amazon.com (Verificada)"
         : p._src === "internet"
         ? "Internet (Modelo + Marca verificados)"
         : "Sin imagen registrada";
@@ -1716,7 +1709,6 @@
       ${hasPromo(p) ? `<span class="badge badge-promo">${getPromoBadgeText(p)}</span>` : ""}
       ${p._src === "web" ? `<span class="badge badge-web">Imagen krash-depot.com</span>` : ""}
       ${p._src === "drive" ? `<span class="badge badge-drive">Imagen Google Drive</span>` : ""}
-      ${p._src === "amazon" ? `<span class="badge badge-amazon">Imagen Amazon.com</span>` : ""}
       ${p._src === "internet" ? `<span class="badge badge-internet">Imagen Internet</span>` : ""}
       ${p.s > 0 ? `<span class="badge badge-stock-ok">Disponible</span>` : `<span class="badge badge-stock-out">Sin stock</span>`}
     `;

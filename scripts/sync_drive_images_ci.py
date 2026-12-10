@@ -6,8 +6,7 @@ Orden oficial de prioridad de imágenes del Catálogo Digital Krash Depot:
   0. Overrides verificados manualmente (data/image_overrides.json)
   1. krash-depot.com (NO se sobrescribe nunca por Drive)
   2. Google Drive: CATALOGO FICHAS (1LeZ4u9NxIk5S_D5TlALZ3NUVqTuZZ4La) e IMAGENES CATALOGO (1-hbGzlGZu6WQ5Q6oNLKIrjBTSwocF-DG)
-  3. https://www.amazon.com/ (data/amazon_images.json)
-  4. Internet general (data/internet_images.json)
+  3. Internet general (data/internet_images.json)
 
 Soporta automáticamente múltiples modos de autenticación (en orden de prioridad):
   1. GDRIVE_SERVICE_ACCOUNT_JSON (Cuenta de servicio de Google Cloud — recomendado)
@@ -38,7 +37,6 @@ from pathlib import Path
 from PIL import Image
 
 from audit_images import (
-    AMAZON_IMAGES_JSON,
     audit_catalog,
     is_placeholder_product,
     load_image_overrides,
@@ -323,11 +321,6 @@ def main() -> int:
         if INTERNET_IMAGES_JSON.exists()
         else {}
     )
-    amazon_catalog = (
-        json.loads(AMAZON_IMAGES_JSON.read_text(encoding="utf-8"))
-        if AMAZON_IMAGES_JSON.exists()
-        else {}
-    )
 
     candidates: list[tuple[dict, dict]] = []
     files_to_download: dict[str, dict] = {}
@@ -378,7 +371,7 @@ def main() -> int:
             continue
 
         target_rel = f"assets/products/{drive_hit['id']}.webp"
-        # Aplicar si el artículo no tenía foto, si venía de Amazon/Internet (prioridad menor), o si hay ficha más reciente en Drive
+        # Aplicar si el artículo no tenía foto, si venía de Internet (prioridad menor), o si hay ficha más reciente en Drive
         if cur_img != target_rel or cur_src != "drive":
             candidates.append((p, drive_hit))
             files_to_download[drive_hit["id"]] = drive_hit
@@ -421,7 +414,6 @@ def main() -> int:
         drive_by_id=drive_by_id,
         overrides=overrides,
         check_files=True,
-        amazon_catalog=amazon_catalog,
     )
     if issues:
         print(f"[GUARDIAN] Limpiando {len(issues)} conflictos detectados antes de guardar...")

@@ -6,14 +6,13 @@ Orden oficial de prioridad de imágenes:
   0. Overrides verificados manualmente (data/image_overrides.json)
   1. https://www.krash-depot.com/ (sitemap oficial y fichas del producto)
   2. Carpetas de Google Drive (CATALOGO FICHAS e IMAGENES CATALOGO, optimizadas a WebP)
-  3. https://www.amazon.com/ (data/amazon_images.json)
-  4. Internet general (data/internet_images.json — última opción)
+  3. Internet general (data/internet_images.json — última opción)
 
 Flujo:
   1. Descarga PRECIOS_ACTUALIZADOS_KRASH.csv desde Google Drive.
   2. Busca primero imágenes válidas en krash-depot.com.
   3. Para artículos sin imagen en krash-depot.com, busca en Drive y optimiza a WebP.
-  4. Para artículos aún sin imagen, busca en Amazon.com y como última opción en Internet.
+  4. Para artículos aún sin imagen, usa imágenes verificadas de Internet como última opción.
   5. Audita con scripts/audit_images.py y genera data/catalog.json listo para la web.
 """
 
@@ -36,7 +35,6 @@ from audit_images import (
     audit_catalog,
     load_image_overrides,
     recompute_stats,
-    validate_amazon_match,
     validate_drive_match,
     validate_web_match,
 )
@@ -421,7 +419,7 @@ def main():
                     site_by_joined[joined] = u
 
     # Paso 1: Emparejar cada artículo priorizando:
-    #   0. Overrides -> 1. krash-depot.com -> 2. Google Drive -> 3. Amazon.com -> 4. Internet
+    #   0. Overrides -> 1. krash-depot.com -> 2. Google Drive -> 3. Internet
     overrides = load_image_overrides()
     verified_overrides = overrides.get("verified_overrides", {})
     blocked_codes = overrides.get("blocked_codes", {})
@@ -544,48 +542,7 @@ def main():
             if done % 100 == 0 or done == len(matched_drive_files):
                 print(f"  Drive imágenes procesadas: {done}/{len(matched_drive_files)}")
 
-    # Paso 4 (Prioridad 3): Cargar imágenes verificadas de Amazon.com (data/amazon_images.json)
-    amazon_file = DATA_DIR / "amazon_images.json"
-    amazon_catalog = {}
-    if amazon_file.exists():
-        amazon_catalog = json.loads(amazon_file.read_text(encoding="utf-8"))
-
-    from fetch_amazon_images import download_and_optimize_amazon_image
-
-    amazon_local_paths = {}
-    amazon_to_download = {}
-    for item in preliminary:
-        has_web = bool(item["web_url"] and web_img_cache.get(item["web_url"]))
-        has_drive = bool(item["drive_hit"] and drive_local_paths.get(item["drive_hit"]["id"]))
-        if not item["override"] and not item["is_blocked"] and not has_web and not has_drive:
-            amz_entry = amazon_catalog.get(item["codigo"])
-            if amz_entry and amz_entry.get("image_url"):
-                ok, _ = validate_amazon_match(
-                    item["codigo"],
-                    item["desc"],
-                    item["modelo"],
-                    amz_entry.get("title", ""),
-                    amz_entry.get("page_url", ""),
-                    amz_entry.get("image_url", ""),
-                    overrides,
-                )
-                if ok:
-                    amazon_to_download[item["codigo"]] = amz_entry
-
-    if amazon_to_download:
-        print(f"Descargando y optimizando {len(amazon_to_download)} imágenes verificadas de Amazon.com (Prioridad 3)...")
-        with ThreadPoolExecutor(max_workers=12) as ex:
-            futs = {
-                ex.submit(download_and_optimize_amazon_image, code, meta["image_url"]): code
-                for code, meta in amazon_to_download.items()
-            }
-            for fut in as_completed(futs):
-                code = futs[fut]
-                rel = fut.result()
-                if rel:
-                    amazon_local_paths[code] = rel
-
-    # Paso 5 (Prioridad 4 — última opción): Cargar imágenes verificadas de Internet (data/internet_images.json)
+    # Paso 4 (Prioridad 3 — última opción): Cargar imágenes verificadas de Internet (data/internet_images.json)
     inet_file = DATA_DIR / "internet_images.json"
     inet_catalog = {}
     if inet_file.exists():
@@ -600,7 +557,6 @@ def main():
             and not item["is_blocked"]
             and not has_web
             and not has_drive
-            and item["codigo"] not in amazon_local_paths
         ):
             entry = inet_catalog.get(item["codigo"])
             if entry and entry.get("image_url"):
@@ -608,7 +564,7 @@ def main():
 
     inet_local_paths = {}
     if inet_to_download:
-        print(f"Descargando y optimizando {len(inet_to_download)} imágenes verificadas de Internet (Prioridad 4)...")
+        print(f"Descargando y optimizando {len(inet_to_download)} imágenes verificadas de Internet (Prioridad 3)...")
         done = 0
         with ThreadPoolExecutor(max_workers=16) as ex:
             futures = [
@@ -634,8 +590,8 @@ def main():
             if nk:
                 promo_map[nk] = round(float(m_price), 2)
 
-    # Paso 6: Construir data/catalog.json compacto
-    # Orden estricto: Override -> 1. krash-depot.com -> 2. Google Drive -> 3. Amazon.com -> 4. Internet
+    # Paso 5: Construir data/catalog.json compacto
+    # Orden estricto: Override -> 1. krash-depot.com -> 2. Google Drive -> 3. Internet
     products = []
     cat_counts = {}
 
@@ -660,10 +616,6 @@ def main():
         elif drive_rel:
             img = drive_rel
             src = "drive"
-        elif item["codigo"] in amazon_local_paths:
-            img = amazon_local_paths[item["codigo"]]
-            src = "amazon"
-            web_link = amazon_to_download[item["codigo"]].get("page_url", "")
         elif item["codigo"] in inet_local_paths:
             img = inet_local_paths[item["codigo"]]
             src = "internet"
@@ -692,14 +644,13 @@ def main():
             entry["url"] = web_link
         products.append(entry)
 
-    # Paso 5: Auditoría automática pre-publicación (limpia cualquier conflicto residual)
+    # Paso 6: Auditoría automática pre-publicación (limpia cualquier conflicto residual)
     audit_issues = audit_catalog(
         products,
         inet_catalog=inet_catalog,
         drive_by_id=drive_by_id,
         overrides=overrides,
         check_files=True,
-        amazon_catalog=amazon_catalog,
     )
     if audit_issues:
         print(f"[GUARDIAN] Limpiando {len(audit_issues)} conflictos detectados antes de publicar...")

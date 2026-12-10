@@ -6,8 +6,7 @@ Orden oficial de prioridad de imágenes del Catálogo Digital Krash Depot:
   0. Overrides verificados manualmente (data/image_overrides.json)
   1. krash-depot.com (este módulo)
   2. Carpetas de Google Drive (CATALOGO FICHAS e IMAGENES CATALOGO)
-  3. https://www.amazon.com/ (scripts/fetch_amazon_images.py + data/amazon_images.json)
-  4. Internet general (data/internet_images.json)
+  3. Internet general (data/internet_images.json)
 
 Consulta el sitemap oficial de krash-depot.com, valida cada coincidencia con el
 guardián (audit_images.validate_web_match), extrae og:image frontal (y galería) y
@@ -25,7 +24,6 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from audit_images import (
-    AMAZON_IMAGES_JSON,
     CATALOG_JSON,
     INTERNET_IMAGES_JSON,
     audit_catalog,
@@ -216,17 +214,11 @@ def main() -> int:
         if INTERNET_IMAGES_JSON.exists()
         else {}
     )
-    amazon_catalog = (
-        json.loads(AMAZON_IMAGES_JSON.read_text(encoding="utf-8"))
-        if AMAZON_IMAGES_JSON.exists()
-        else {}
-    )
     issues = audit_catalog(
         products,
         inet_catalog=inet_catalog,
         overrides=overrides,
         check_files=True,
-        amazon_catalog=amazon_catalog,
     )
     if issues:
         print(f"[GUARDIAN] Limpiando {len(issues)} conflictos detectados tras sincronizar krash-depot.com...")

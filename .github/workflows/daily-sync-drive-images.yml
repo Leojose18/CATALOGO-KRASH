@@ -41,27 +41,17 @@ jobs:
           GDRIVE_API_KEY: ${{ secrets.GDRIVE_API_KEY }}
         run: python3 scripts/sync_drive_images_ci.py
 
-      - name: 3) Buscar imágenes en Amazon.com (Prioridad 3, antes de Internet)
-        env:
-          AMAZON_ACCESS_KEY: ${{ secrets.AMAZON_ACCESS_KEY }}
-          AMAZON_SECRET_KEY: ${{ secrets.AMAZON_SECRET_KEY }}
-          AMAZON_PARTNER_TAG: ${{ secrets.AMAZON_PARTNER_TAG }}
-          GOOGLE_CSE_CX: ${{ secrets.GOOGLE_CSE_CX }}
-          GOOGLE_CSE_API_KEY: ${{ secrets.GOOGLE_CSE_API_KEY }}
-          GDRIVE_API_KEY: ${{ secrets.GDRIVE_API_KEY }}
-        run: python3 scripts/fetch_amazon_images.py --limit 60 --skip-if-unconfigured
-
-      - name: 4) Auditar integridad de imágenes y categorías (modo estricto)
+      - name: 3) Auditar integridad de imágenes y categorías (modo estricto)
         run: python3 scripts/audit_images.py --strict --check-cat
 
       - name: Publicar nuevas imágenes si hubo cambios
         run: |
-          if git diff --quiet data/catalog.json data/amazon_images.json && [ -z "$(git status --porcelain assets/products)" ]; then
-            echo "No hubo nuevas imágenes en krash-depot.com, Google Drive ni Amazon.com."
+          if git diff --quiet data/catalog.json && [ -z "$(git status --porcelain assets/products)" ]; then
+            echo "No hubo nuevas imágenes en krash-depot.com ni Google Drive."
           else
             git config user.name "Krash Catalog Bot"
             git config user.email "bot@krash-depot.com"
-            git add data/catalog.json data/amazon_images.json assets/products/
-            git commit -m "chore(images): sincronización diaria (krash-depot -> Drive -> Amazon)"
+            git add data/catalog.json assets/products/
+            git commit -m "chore(images): sincronización diaria (krash-depot -> Drive)"
             git push
           fi
