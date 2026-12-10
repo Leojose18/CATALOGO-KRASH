@@ -2462,7 +2462,6 @@
           setViewMode("catalog");
         }
         renderCategories();
-        renderSubcategories();
       }
 
       applyFilters(true);
