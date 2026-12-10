@@ -2038,8 +2038,76 @@ select {
 .modal-actions {
   margin-top: auto;
   display: flex;
-  flex-direction: column;
+  flex-direction: row;
+  align-items: stretch;
   gap: 10px;
+}
+
+.modal-actions .btn-full {
+  flex: 1;
+  width: auto;
+}
+
+.modal-share-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 0 16px;
+  min-height: 44px;
+  border-radius: var(--radius-sm);
+  border: 1.5px solid rgba(200, 16, 46, 0.28);
+  background: var(--krash-red-soft);
+  color: var(--krash-red);
+  font-size: 0.88rem;
+  font-weight: 700;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: background var(--transition), border-color var(--transition), color var(--transition);
+}
+
+.modal-share-btn svg {
+  width: 17px;
+  height: 17px;
+  flex-shrink: 0;
+}
+
+.modal-share-btn:hover {
+  background: var(--krash-red);
+  border-color: var(--krash-red);
+  color: #FFFFFF;
+}
+
+.card-footer-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.card-share-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  border: 1px solid rgba(200, 16, 46, 0.22);
+  background: var(--krash-red-soft);
+  color: var(--krash-red);
+  flex-shrink: 0;
+  transition: background var(--transition), border-color var(--transition), color var(--transition);
+}
+
+.card-share-btn svg {
+  width: 15px;
+  height: 15px;
+}
+
+.card-share-btn:hover {
+  background: var(--krash-red);
+  border-color: var(--krash-red);
+  color: #FFFFFF;
 }
 
 /* ==========================================================================
@@ -2645,12 +2713,29 @@ select {
     font-size: 0.7rem;
   }
 
-  .catalog-grid:not(.list-view) .card-quote-btn {
+  .catalog-grid:not(.list-view) .card-footer-actions {
     width: 100%;
+    gap: 5px;
+  }
+
+  .catalog-grid:not(.list-view) .card-quote-btn {
+    flex: 1;
+    min-width: 0;
+    width: auto;
     height: 32px;
-    padding: 0 8px;
+    padding: 0 6px;
     font-size: 0.74rem;
     text-align: center;
+  }
+
+  .catalog-grid:not(.list-view) .card-share-btn {
+    width: 32px;
+    height: 32px;
+  }
+
+  .modal-share-btn {
+    padding: 0 12px;
+    font-size: 0.82rem;
   }
 
   .catalog-grid.list-view .card-body {

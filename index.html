@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=20261210e" />
+  <link rel="stylesheet" href="styles.css?v=20261210f" />
 </head>
 <body>
   <!-- Encabezado corporativo Krash Depot -->
@@ -332,6 +332,16 @@
             <button type="button" id="modal-add-quote" class="btn-primary btn-full">
               Agregar a mi cotización
             </button>
+            <button type="button" id="modal-share-btn" class="modal-share-btn" aria-label="Compartir este artículo" title="Compartir enlace de este artículo">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="18" cy="5" r="3"></circle>
+                <circle cx="6" cy="12" r="3"></circle>
+                <circle cx="18" cy="19" r="3"></circle>
+                <line x1="8.59" y1="13.51" x2="15.42" y2="17.49"></line>
+                <line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line>
+              </svg>
+              <span>Compartir</span>
+            </button>
           </div>
         </div>
       </div>
@@ -375,6 +385,6 @@
   <!-- Notificación toast -->
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
-  <script src="app.js?v=20261210e" defer></script>
+  <script src="app.js?v=20261210f" defer></script>
 </body>
 </html>

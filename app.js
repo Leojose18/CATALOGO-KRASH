@@ -185,6 +185,7 @@
     modalSubcategory: document.getElementById("modal-subcategory"),
     modalSource: document.getElementById("modal-source"),
     modalAddQuote: document.getElementById("modal-add-quote"),
+    modalShareBtn: document.getElementById("modal-share-btn"),
     // Drawer cotización
     quoteOpenBtn: document.getElementById("quote-open-btn"),
     quoteCount: document.getElementById("quote-count"),
@@ -778,6 +779,7 @@
     try {
       const params = new URLSearchParams(window.location.search);
       const hasAny =
+        params.has("item") ||
         params.has("cat") ||
         params.has("sub") ||
         params.has("q") ||
@@ -788,6 +790,7 @@
         params.has("page");
       if (!hasAny) return null;
 
+      const itemCode = (params.get("item") || "").trim();
       const cat = (params.get("cat") || "Todas").trim() || "Todas";
       const sub = (params.get("sub") || "Todas").trim() || "Todas";
       const query = (params.get("q") || "").trim();
@@ -815,8 +818,8 @@
         withImageOnly,
         imageSource,
         sort,
-        overlay: null,
-        modalCode: null,
+        overlay: itemCode ? "modal" : null,
+        modalCode: itemCode || null,
         scrollY: 0,
       };
     } catch {
@@ -826,6 +829,22 @@
 
   function resolveUrlCategories(snap) {
     if (!snap) return snap;
+    if (snap.modalCode) {
+      const targetProd = state.products.find((p) => p.c === snap.modalCode);
+      if (targetProd) {
+        return {
+          ...snap,
+          viewMode: "catalog",
+          category: snap.category && snap.category !== "Todas" ? snap.category : targetProd.cat,
+          subcategory: snap.subcategory && snap.subcategory !== "Todas" ? snap.subcategory : (targetProd.sub || "Todas"),
+          expandedCategory: snap.category && snap.category !== "Todas" ? snap.category : targetProd.cat,
+          inStockOnly: targetProd.s > 0 ? snap.inStockOnly : false,
+          overlay: "modal",
+          modalCode: targetProd.c,
+        };
+      }
+      return { ...snap, overlay: null, modalCode: null };
+    }
     const knownCats = ["Todas", "Promociones", ...CATEGORY_ORDER, ...(state.meta?.categories || [])];
     let normTarget = normalizeSearch(snap.category || "");
     if (normTarget === "linea hogar") normTarget = "linea menor";
@@ -1547,6 +1566,36 @@
     await copyToClipboard(url, "Enlace de esta selección copiado");
   }
 
+  function buildProductShareUrl(p) {
+    const base = window.location.origin && window.location.origin !== "null"
+      ? `${window.location.origin}${window.location.pathname}`
+      : "https://catalogo.krash-depot.com/";
+    const params = new URLSearchParams();
+    params.set("item", p.c);
+    return `${base}?${params.toString()}`;
+  }
+
+  async function shareProduct(p) {
+    if (!p) return;
+    const url = buildProductShareUrl(p);
+    const priceText = formatPrice(getEffectivePrice(p));
+    const modelPart = p.m ? ` (${p.m})` : "";
+    const title = `${p.d} — Krash Depot`;
+    const text = `${p.d}${modelPart} · ${priceText} — Catálogo Digital Krash Depot`;
+
+    if (typeof navigator.share === "function") {
+      try {
+        await navigator.share({ title, text, url });
+        return;
+      } catch (err) {
+        if (err && err.name === "AbortError") {
+          return;
+        }
+      }
+    }
+    await copyToClipboard(url, "Enlace del artículo copiado");
+  }
+
   function renderCatalog() {
     updateFiltersBadge();
     updateShareButton();
@@ -1644,9 +1693,20 @@
           </div>
           <div class="card-footer">
             ${priceHtml}
-            <button type="button" class="card-quote-btn${inQuote ? " in-quote" : ""}" data-action="add-quote" data-code="${escapeHtml(p.c)}">
-              ${inQuote ? `En lista (${qty})` : "+ Cotizar"}
-            </button>
+            <div class="card-footer-actions">
+              <button type="button" class="card-quote-btn${inQuote ? " in-quote" : ""}" data-action="add-quote" data-code="${escapeHtml(p.c)}">
+                ${inQuote ? `En lista (${qty})` : "+ Cotizar"}
+              </button>
+              <button type="button" class="card-share-btn" data-action="share-product" data-code="${escapeHtml(p.c)}" aria-label="Compartir ${escapeHtml(p.d)}" title="Compartir este artículo">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <circle cx="18" cy="5" r="3"></circle>
+                  <circle cx="6" cy="12" r="3"></circle>
+                  <circle cx="18" cy="19" r="3"></circle>
+                  <line x1="8.59" y1="13.51" x2="15.42" y2="17.49"></line>
+                  <line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line>
+                </svg>
+              </button>
+            </div>
           </div>
         </div>
       </article>
@@ -2511,6 +2571,15 @@
 
     // Delegación en la grilla
     els.catalogGrid.addEventListener("click", (e) => {
+      const shareBtn = e.target.closest('[data-action="share-product"]');
+      if (shareBtn) {
+        e.stopPropagation();
+        const code = shareBtn.getAttribute("data-code");
+        const prod = state.products.find((p) => p.c === code);
+        if (prod) shareProduct(prod);
+        return;
+      }
+
       const copyBtn = e.target.closest('[data-action="copy-model"]');
       if (copyBtn) {
         const mod = copyBtn.getAttribute("data-model");
@@ -2566,6 +2635,11 @@
       if (state.activeProduct) {
         addToQuote(state.activeProduct.c, 1);
         showToast("Agregado a tu cotización");
+      }
+    });
+    els.modalShareBtn?.addEventListener("click", () => {
+      if (state.activeProduct) {
+        shareProduct(state.activeProduct);
       }
     });
 
