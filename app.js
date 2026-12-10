@@ -2097,10 +2097,21 @@
       window.scrollTo({ top: 0, behavior: "smooth" });
     });
 
+    function clearSearchForCategoryNav() {
+      clearTimeout(searchDebounce);
+      const hadQuery = Boolean(state.query.trim() || (els.searchInput && els.searchInput.value.trim()));
+      state.query = "";
+      if (els.searchInput) els.searchInput.value = "";
+      els.searchClear?.classList.add("hidden");
+      closeSearchSuggestions();
+      return hadQuery;
+    }
+
     // Clic en una categoría de la página principal: entrar al catálogo filtrado
     els.homeGrid?.addEventListener("click", (e) => {
       const card = e.target.closest(".home-cat-card");
       if (!card) return;
+      clearSearchForCategoryNav();
       const clickedCat = card.getAttribute("data-home-category") || "Todas";
       state.category = clickedCat;
       state.subcategory = "Todas";
@@ -2119,14 +2130,25 @@
       clearTimeout(searchDebounce);
       searchDebounce = setTimeout(() => {
         const prevQuery = state.query;
+        const prevCat = state.category;
+        const prevSub = state.subcategory;
         const wasHome = state.viewMode === "home";
         state.query = val;
-        if (val.trim().length > 0 && wasHome) {
-          setViewMode("catalog");
+        if (val.trim().length > 0) {
+          if (state.category !== "Todas" || state.subcategory !== "Todas" || state.expandedCategory) {
+            state.category = "Todas";
+            state.subcategory = "Todas";
+            state.expandedCategory = null;
+            renderCategories();
+          }
+          if (wasHome) {
+            setViewMode("catalog");
+          }
         }
         renderSearchSuggestions(val);
         applyFilters(true);
-        if (val.trim().length > 0 && (wasHome || prevQuery.trim().length === 0)) {
+        const catCleared = prevCat !== state.category || prevSub !== state.subcategory;
+        if (val.trim().length > 0 && (wasHome || prevQuery.trim().length === 0 || catCleared)) {
           pushNavState({ viewMode: state.viewMode, overlay: null, modalCode: null });
         } else {
           replaceNavState();
@@ -2226,6 +2248,12 @@
         els.searchInput.value = val;
         els.searchClear.classList.remove("hidden");
         state.query = val;
+        if (val.trim().length > 0) {
+          state.category = "Todas";
+          state.subcategory = "Todas";
+          state.expandedCategory = null;
+          renderCategories();
+        }
         if (wasHome) setViewMode("catalog");
         applyFilters(true);
         renderSearchSuggestions(val);
@@ -2287,6 +2315,7 @@
     els.categoriesList.addEventListener("click", (e) => {
       const subBtn = e.target.closest(".sidebar-sub-item");
       if (subBtn) {
+        const hadQuery = clearSearchForCategoryNav();
         const prevSub = state.subcategory;
         const nextSub = subBtn.getAttribute("data-subcategory") || "Todas";
         const sidebarWasOpen = Boolean(els.sidebar?.classList.contains("open"));
@@ -2297,7 +2326,7 @@
         closeMobileSidebarUI();
         if (sidebarWasOpen && window.history.state?.krashNav && window.history.state.overlay === "sidebar") {
           replaceNavState({ overlay: null, modalCode: null });
-        } else if (prevSub !== nextSub) {
+        } else if (prevSub !== nextSub || hadQuery) {
           pushNavState({ overlay: null, modalCode: null });
         }
         window.scrollTo({ top: 0, behavior: "smooth" });
@@ -2305,6 +2334,7 @@
       }
       const btn = e.target.closest(".sidebar-cat-item");
       if (!btn) return;
+      const hadQuery = clearSearchForCategoryNav();
       const prevCat = state.category;
       const prevSub = state.subcategory;
       const sidebarWasOpen = Boolean(els.sidebar?.classList.contains("open"));
@@ -2330,7 +2360,7 @@
       renderCategories();
       applyFilters(true);
 
-      const selectionChanged = prevCat !== state.category || prevSub !== state.subcategory;
+      const selectionChanged = prevCat !== state.category || prevSub !== state.subcategory || hadQuery;
       if (sidebarWasOpen && window.history.state?.krashNav && window.history.state.overlay === "sidebar") {
         if (closedSidebar) {
           replaceNavState({ overlay: null, modalCode: null });
@@ -2350,12 +2380,13 @@
     els.subcategoriesBar?.addEventListener("click", (e) => {
       const btn = e.target.closest(".sub-pill");
       if (!btn) return;
+      const hadQuery = clearSearchForCategoryNav();
       const prevSub = state.subcategory;
       const nextSub = btn.getAttribute("data-subcategory") || "Todas";
       state.subcategory = nextSub;
       renderCategories();
       applyFilters(true);
-      if (prevSub !== nextSub) {
+      if (prevSub !== nextSub || hadQuery) {
         pushNavState({ overlay: null, modalCode: null });
       }
     });
@@ -2364,6 +2395,7 @@
     els.mobileCatStrip?.addEventListener("click", (e) => {
       const btn = e.target.closest(".mobile-cat-pill");
       if (!btn) return;
+      const hadQuery = clearSearchForCategoryNav();
       const prevCat = state.category;
       const prevSub = state.subcategory;
       const clickedCat = btn.getAttribute("data-category") || "Todas";
@@ -2380,7 +2412,7 @@
       }
       renderCategories();
       applyFilters(true);
-      if (prevCat !== state.category || prevSub !== state.subcategory) {
+      if (prevCat !== state.category || prevSub !== state.subcategory || hadQuery) {
         pushNavState({ overlay: null, modalCode: null });
       } else {
         replaceNavState();
