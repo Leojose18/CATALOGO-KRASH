@@ -13,7 +13,7 @@ siguiendo las categorías oficiales de krash-depot.com:
   7. Bodegón
   8. Cocinas
   9. Ferretería
-  10. Línea Hogar
+  10. Línea Menor
   11. Papelería y Oficina
   12. Viaje y Recreación
 """
@@ -126,8 +126,8 @@ RULES = [
         r"MANGUERA|LLAVE DE PASO|VALVULA|TUBERIA)\b"
     )),
 
-    # 9. Línea Hogar (pequeños electrodomésticos y cuidado personal)
-    ("Línea Hogar", re.compile(
+    # 9. Línea Menor (pequeños electrodomésticos y cuidado personal)
+    ("Línea Menor", re.compile(
         r"\b(LICUADORA|CAFETERA|FREIDORA|AIR FRYER|MICROONDAS|HORNO ELECTRICO|HORNO TOSTADOR|"
         r"TOSTADORA|SANDWICHERA|WAFLERA|BATIDORA|PROCESADOR DE ALIMENTOS|PICATODO|"
         r"EXTRACTOR DE JUGO|EXPRIMIDOR ELECTRICO|HERVIDOR|TETERA ELECTRICA|ESPUMADOR|"
@@ -196,11 +196,11 @@ SUBPREFIX_FALLBACK = {
     "EMS": "Tecnología",
     "BLA": "Línea blanca",
     "COCMAQ": "Línea blanca",
-    "COCREB": "Línea Hogar",
+    "COCREB": "Línea Menor",
     "COCMUE": "Hogar y Decoración",
     "COC": "Cocinas",
-    "HOGOLL": "Línea Hogar",
-    "HOGSAR": "Línea Hogar",
+    "HOGOLL": "Línea Menor",
+    "HOGSAR": "Línea Menor",
     "LENUTE": "Hogar y Decoración",
     "LENVAJ": "Hogar y Decoración",
     "LENVAS": "Hogar y Decoración",
@@ -210,8 +210,8 @@ SUBPREFIX_FALLBACK = {
     "HOGHEE": "Ferretería",
     "HOGHID": "Ferretería",
     "HOGMIS": "Ferretería",
-    "EMR": "Línea Hogar",
-    "HOG": "Línea Hogar",
+    "EMR": "Línea Menor",
+    "HOG": "Línea Menor",
     "NACLIB": "Papelería y Oficina",
     "LENMAL": "Viaje y Recreación",
     "LENJAD": "Viaje y Recreación",
@@ -240,7 +240,7 @@ def classify_product(codigo: str, descripcion: str) -> str:
         return "Hogar y Decoración"
 
     if "REBANADORA" in desc:
-        return "Línea Hogar"
+        return "Línea Menor"
 
     if (
         re.search(r"\b(HIELERAS?|CAVA\s+TERMICA|COOLER\s*/?\s*CAVA|HIELERA/CAVA)\b", desc)
@@ -251,7 +251,7 @@ def classify_product(codigo: str, descripcion: str) -> str:
         return "Hogar y Decoración"
 
     if code == "BLAFAHFRIG002" or "FABRICADOR DE HIELO FRIGILUX 10KG" in desc:
-        return "Línea Hogar"
+        return "Línea Menor"
 
     if code == "COCACCGAS014" or ("ADAPTADOR" in desc and ("WIFI" in desc or "WI-FI" in desc)):
         return "Tecnología"
@@ -266,10 +266,10 @@ def classify_product(codigo: str, descripcion: str) -> str:
         if "ALMOHADILLA" in desc or "MOLDE" in desc or "PAPEL" in desc:
             return "Hogar y Decoración"
         if not re.search(r"\b(?:60|90)\s*CM\b|EMPOTR", desc):
-            return "Línea Hogar"
+            return "Línea Menor"
 
     if "EXTRACTOR DE JUGO" in desc or "CAFETERA" in desc:
-        return "Línea Hogar"
+        return "Línea Menor"
 
     if "ESTACION DE BATERIA" in desc or "BATERRY PACK" in desc or "PLANTA ELECTRICA" in desc or "GENERADOR" in desc:
         return "Ferretería"
@@ -281,7 +281,7 @@ def classify_product(codigo: str, descripcion: str) -> str:
         return "Ferretería"
 
     if "BATERIA DE COCINA" in desc:
-        return "Línea Hogar"
+        return "Línea Menor"
 
     if "GRIFO" in desc or "GRIFERIA" in desc or "FREGADERO" in desc:
         if not code.startswith("ACTEXH"):
@@ -377,7 +377,7 @@ SUBCATEGORY_RULES = {
         ("Accesorios de Cocina", re.compile(r"^(ACCESORIOS?\b|PARRILLAS? PARA ESTUFA)")),
         ("Cocinas a Gas y Eléctricas", re.compile(r"\b(COCINA|ESTUFA)\b")),
     ],
-    "Línea Hogar": [
+    "Línea Menor": [
         ("Cuidado Personal", re.compile(r"\b(SECADOR|PLANCHA DE CABELLO|PLANCHA P/CABELLO|RIZADOR|CEPILLO SECADOR|CEPILLO ALISADOR|AFEITADORA|BARBERA|CORTADORA\w*|MAQUINA\s+DE\s+CORTAR\w*|RECORTADORA|TRIMMER|TREMMER|DEPILADORA|ESLTILIZADOR\w*|ESTILIZADOR\w*|MULTISTYLER|ESTERILIZADOR\w*|BALANZA|PESO|MASAJEADOR|TENSIOMETRO|NEBULIZADOR)\b")),
         ("Calentadores", re.compile(r"\b(CALENTADOR(?:ES)?\s+(?:DE\s+|D/\s*)?AGUA|CALENTADOR\s+AGUA|TERMOTANQUE|DUCHA\s+ELECTRICA)\b")),
         ("Extractores", re.compile(r"\bEXTRACTOR(?:ES)?\b")),
@@ -452,7 +452,7 @@ SUBCATEGORY_DEFAULTS = {
     "Tecnología": "Otros Tecnología",
     "Telefonía": "Otros Teléfonos",
     "Cocinas": "Accesorios de Cocina",
-    "Línea Hogar": "Otros Electrodomésticos",
+    "Línea Menor": "Otros Electrodomésticos",
     "Ferretería": "Otros Ferretería",
     "Bodegón": "Despensa y Otros",
     "Hogar y Decoración": "Decoración y Otros",

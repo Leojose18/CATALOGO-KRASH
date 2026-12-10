@@ -12,12 +12,12 @@
     "Video",
     "Audio",
     "Tecnología",
+    "Línea Menor",
     "Telefonía",
     "Hogar y Decoración",
     "Bodegón",
     "Cocinas",
     "Ferretería",
-    "Línea Hogar",
     "Papelería y Oficina",
     "Viaje y Recreación",
   ];
@@ -29,12 +29,12 @@
     "Video": '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="14" rx="2"/><polyline points="17 2 12 6 7 2"/></svg>',
     "Audio": '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>',
     "Tecnología": '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="6" width="12" height="12" rx="2"/><rect x="9" y="9" width="6" height="6"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/></svg>',
+    "Línea Menor": '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M17 8h1a4 4 0 1 1 0 8h-1"/><path d="M3 8h14v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V8z"/><line x1="6" y1="2" x2="6" y2="4"/><line x1="10" y1="2" x2="10" y2="4"/><line x1="14" y1="2" x2="14" y2="4"/></svg>',
     "Telefonía": '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2" width="12" height="20" rx="2.5"/><line x1="11" y1="18" x2="13" y2="18"/></svg>',
     "Hogar y Decoración": '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M20 9V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v3"/><path d="M2 11a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-5z"/><path d="M6 18v2M18 18v2"/></svg>',
     "Bodegón": '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M8 22h8"/><path d="M12 15v7"/><path d="M7 2h10l-1 7a4 4 0 0 1-8 0L7 2z"/></svg>',
     "Cocinas": '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="8" x2="21" y2="8"/><rect x="7" y="11" width="10" height="7" rx="1"/><circle cx="7" cy="5.5" r="0.8"/><circle cx="11" cy="5.5" r="0.8"/><circle cx="17" cy="5.5" r="0.8"/></svg>',
     "Ferretería": '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>',
-    "Línea Hogar": '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M17 8h1a4 4 0 1 1 0 8h-1"/><path d="M3 8h14v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V8z"/><line x1="6" y1="2" x2="6" y2="4"/><line x1="10" y1="2" x2="10" y2="4"/><line x1="14" y1="2" x2="14" y2="4"/></svg>',
     "Papelería y Oficina": '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>',
     "Viaje y Recreación": '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="7" width="12" height="14" rx="2"/><path d="M9 7V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v3"/><path d="M9 21v1M15 21v1"/></svg>',
     "default": '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>',
@@ -102,12 +102,12 @@
     "Video": "assets/categories/video.webp",
     "Audio": "assets/categories/audio.webp",
     "Tecnología": "assets/categories/tecnologia.webp",
+    "Línea Menor": "assets/categories/linea_hogar.webp",
     "Telefonía": "assets/categories/telefonia.webp",
     "Hogar y Decoración": "assets/categories/hogar_decoracion.webp",
     "Bodegón": "assets/categories/bodegon.webp",
     "Cocinas": "assets/categories/cocinas.webp",
     "Ferretería": "assets/categories/ferreteria.webp",
-    "Línea Hogar": "assets/categories/linea_hogar.webp",
     "Papelería y Oficina": "assets/categories/papeleria_oficina.webp",
     "Viaje y Recreación": "assets/categories/viaje_recreacion.webp",
   };
@@ -813,7 +813,8 @@
   function resolveUrlCategories(snap) {
     if (!snap) return snap;
     const knownCats = ["Todas", "Promociones", ...CATEGORY_ORDER, ...(state.meta?.categories || [])];
-    const normTarget = normalizeSearch(snap.category || "");
+    let normTarget = normalizeSearch(snap.category || "");
+    if (normTarget === "linea hogar") normTarget = "linea menor";
     const matchedCat = knownCats.find((c) => normalizeSearch(c) === normTarget) || "Todas";
     let matchedSub = "Todas";
     if (matchedCat !== "Todas" && snap.subcategory && snap.subcategory !== "Todas") {
