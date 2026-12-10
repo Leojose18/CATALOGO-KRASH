@@ -197,6 +197,16 @@
     quoteCopyBtn: document.getElementById("quote-copy-btn"),
     quoteWhatsappBtn: document.getElementById("quote-whatsapp-btn"),
     quoteClearBtn: document.getElementById("quote-clear-btn"),
+    // Visor de ampliación (lupa)
+    imageLightbox: document.getElementById("image-lightbox"),
+    lightboxTitle: document.getElementById("lightbox-title"),
+    lightboxStage: document.getElementById("lightbox-stage"),
+    lightboxImg: document.getElementById("lightbox-img"),
+    lightboxZoomIn: document.getElementById("lightbox-zoom-in"),
+    lightboxZoomOut: document.getElementById("lightbox-zoom-out"),
+    lightboxZoomReset: document.getElementById("lightbox-zoom-reset"),
+    lightboxZoomPct: document.getElementById("lightbox-zoom-pct"),
+    lightboxClose: document.getElementById("lightbox-close"),
     // Toast
     toast: document.getElementById("toast"),
   };
@@ -721,7 +731,8 @@
     const anyOverlayOpen =
       !els.modal.classList.contains("hidden") ||
       !els.quoteDrawer.classList.contains("hidden") ||
-      Boolean(els.sidebar?.classList.contains("open"));
+      Boolean(els.sidebar?.classList.contains("open")) ||
+      Boolean(els.imageLightbox && !els.imageLightbox.classList.contains("hidden"));
     document.body.style.overflow = anyOverlayOpen ? "hidden" : "";
   }
 
@@ -1824,16 +1835,225 @@
       els.modalImgStage.innerHTML = fallbackSvgMarkup(model);
       return;
     }
-    els.modalImgStage.innerHTML = `<img src="${escapeHtml(url)}" alt="${escapeHtml(alt)}" />`;
+    els.modalImgStage.innerHTML = `
+      <img src="${escapeHtml(url)}" alt="${escapeHtml(alt)}" title="Haz clic para ampliar" />
+      <button type="button" class="modal-zoom-btn" aria-label="Ampliar imagen" title="Ampliar imagen">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="11" cy="11" r="7"></circle>
+          <path d="m21 21-4.35-4.35"></path>
+          <path d="M11 8v6"></path>
+          <path d="M8 11h6"></path>
+        </svg>
+        <span>Ampliar</span>
+      </button>
+    `;
     const img = els.modalImgStage.querySelector("img");
+    const zoomBtn = els.modalImgStage.querySelector(".modal-zoom-btn");
+    const openZoom = (e) => {
+      e.stopPropagation();
+      openImageLightbox(url, alt);
+    };
     if (img) {
+      img.addEventListener("click", openZoom);
       img.addEventListener("error", () => {
         els.modalImgStage.innerHTML = fallbackSvgMarkup(model);
       }, { once: true });
     }
+    if (zoomBtn) {
+      zoomBtn.addEventListener("click", openZoom);
+    }
+  }
+
+  // ===========================================================================
+  // Visor de ampliación / lupa de imagen (Lightbox)
+  // ===========================================================================
+  const lightboxState = {
+    scale: 1,
+    x: 0,
+    y: 0,
+    minScale: 1,
+    maxScale: 4,
+    dragging: false,
+    moved: false,
+    startX: 0,
+    startY: 0,
+    originX: 0,
+    originY: 0,
+    pinching: false,
+    pinchStartDist: 0,
+    pinchStartScale: 1,
+  };
+
+  function applyLightboxTransform() {
+    if (!els.lightboxImg) return;
+    if (lightboxState.scale <= 1) {
+      lightboxState.scale = 1;
+      lightboxState.x = 0;
+      lightboxState.y = 0;
+    }
+    els.lightboxImg.style.transform = `translate(${lightboxState.x}px, ${lightboxState.y}px) scale(${lightboxState.scale})`;
+    els.lightboxImg.classList.toggle("is-zoomed", lightboxState.scale > 1);
+    if (els.lightboxZoomPct) {
+      els.lightboxZoomPct.textContent = `${Math.round(lightboxState.scale * 100)}%`;
+    }
+    if (els.lightboxZoomOut) {
+      els.lightboxZoomOut.disabled = lightboxState.scale <= lightboxState.minScale;
+    }
+    if (els.lightboxZoomIn) {
+      els.lightboxZoomIn.disabled = lightboxState.scale >= lightboxState.maxScale;
+    }
+  }
+
+  function setLightboxZoom(nextScale) {
+    const clamped = Math.min(lightboxState.maxScale, Math.max(lightboxState.minScale, Math.round(nextScale * 100) / 100));
+    lightboxState.scale = clamped;
+    if (clamped <= 1) {
+      lightboxState.x = 0;
+      lightboxState.y = 0;
+    }
+    applyLightboxTransform();
+  }
+
+  function openImageLightbox(url, title) {
+    if (!els.imageLightbox || !els.lightboxImg || !url) return;
+    lightboxState.scale = 1;
+    lightboxState.x = 0;
+    lightboxState.y = 0;
+    lightboxState.dragging = false;
+    lightboxState.moved = false;
+    lightboxState.pinching = false;
+    els.lightboxImg.src = url;
+    els.lightboxImg.alt = title || "Imagen ampliada";
+    if (els.lightboxTitle) {
+      els.lightboxTitle.textContent = title || "";
+    }
+    applyLightboxTransform();
+    els.imageLightbox.classList.remove("hidden");
+    syncBodyOverflow();
+  }
+
+  function closeImageLightbox() {
+    if (!els.imageLightbox || els.imageLightbox.classList.contains("hidden")) return;
+    els.imageLightbox.classList.add("hidden");
+    lightboxState.dragging = false;
+    lightboxState.pinching = false;
+    if (els.lightboxImg) {
+      els.lightboxImg.classList.remove("is-dragging");
+    }
+    syncBodyOverflow();
+  }
+
+  function setupImageLightbox() {
+    if (!els.imageLightbox || !els.lightboxStage || !els.lightboxImg) return;
+
+    els.lightboxClose?.addEventListener("click", closeImageLightbox);
+    els.lightboxZoomIn?.addEventListener("click", () => setLightboxZoom(lightboxState.scale + 0.5));
+    els.lightboxZoomOut?.addEventListener("click", () => setLightboxZoom(lightboxState.scale - 0.5));
+    els.lightboxZoomReset?.addEventListener("click", () => setLightboxZoom(1));
+
+    // Cerrar al hacer clic fuera de la imagen cuando no está ampliada
+    els.lightboxStage.addEventListener("click", (e) => {
+      if (e.target === els.lightboxStage && lightboxState.scale <= 1) {
+        closeImageLightbox();
+      }
+    });
+
+    // Zoom con rueda del mouse
+    els.lightboxStage.addEventListener("wheel", (e) => {
+      e.preventDefault();
+      const delta = e.deltaY < 0 ? 0.25 : -0.25;
+      setLightboxZoom(lightboxState.scale + delta);
+    }, { passive: false });
+
+    // Clic simple en la imagen: alternar entre 100% y 220% (si no hubo arrastre)
+    els.lightboxImg.addEventListener("click", (e) => {
+      e.stopPropagation();
+      if (lightboxState.moved) {
+        lightboxState.moved = false;
+        return;
+      }
+      setLightboxZoom(lightboxState.scale > 1.05 ? 1 : 2.2);
+    });
+
+    // Arrastre con mouse para mover la imagen ampliada
+    els.lightboxImg.addEventListener("mousedown", (e) => {
+      if (e.button !== 0 || lightboxState.scale <= 1) return;
+      e.preventDefault();
+      lightboxState.dragging = true;
+      lightboxState.moved = false;
+      lightboxState.startX = e.clientX;
+      lightboxState.startY = e.clientY;
+      lightboxState.originX = lightboxState.x;
+      lightboxState.originY = lightboxState.y;
+      els.lightboxImg.classList.add("is-dragging");
+    });
+
+    window.addEventListener("mousemove", (e) => {
+      if (!lightboxState.dragging) return;
+      const dx = e.clientX - lightboxState.startX;
+      const dy = e.clientY - lightboxState.startY;
+      if (Math.abs(dx) > 3 || Math.abs(dy) > 3) lightboxState.moved = true;
+      lightboxState.x = lightboxState.originX + dx;
+      lightboxState.y = lightboxState.originY + dy;
+      applyLightboxTransform();
+    });
+
+    window.addEventListener("mouseup", () => {
+      if (!lightboxState.dragging) return;
+      lightboxState.dragging = false;
+      els.lightboxImg.classList.remove("is-dragging");
+    });
+
+    // Gestos táctiles en móvil: arrastrar (1 dedo) y pellizcar para zoom (2 dedos)
+    const getTouchDist = (t1, t2) => Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY);
+
+    els.lightboxStage.addEventListener("touchstart", (e) => {
+      if (e.touches.length === 2) {
+        e.preventDefault();
+        lightboxState.pinching = true;
+        lightboxState.dragging = false;
+        lightboxState.pinchStartDist = getTouchDist(e.touches[0], e.touches[1]);
+        lightboxState.pinchStartScale = lightboxState.scale;
+      } else if (e.touches.length === 1 && lightboxState.scale > 1) {
+        lightboxState.dragging = true;
+        lightboxState.moved = false;
+        lightboxState.startX = e.touches[0].clientX;
+        lightboxState.startY = e.touches[0].clientY;
+        lightboxState.originX = lightboxState.x;
+        lightboxState.originY = lightboxState.y;
+      }
+    }, { passive: false });
+
+    els.lightboxStage.addEventListener("touchmove", (e) => {
+      if (lightboxState.pinching && e.touches.length === 2) {
+        e.preventDefault();
+        const dist = getTouchDist(e.touches[0], e.touches[1]);
+        if (lightboxState.pinchStartDist > 0) {
+          setLightboxZoom(lightboxState.pinchStartScale * (dist / lightboxState.pinchStartDist));
+        }
+      } else if (lightboxState.dragging && e.touches.length === 1 && lightboxState.scale > 1) {
+        e.preventDefault();
+        const dx = e.touches[0].clientX - lightboxState.startX;
+        const dy = e.touches[0].clientY - lightboxState.startY;
+        if (Math.abs(dx) > 3 || Math.abs(dy) > 3) lightboxState.moved = true;
+        lightboxState.x = lightboxState.originX + dx;
+        lightboxState.y = lightboxState.originY + dy;
+        applyLightboxTransform();
+      }
+    }, { passive: false });
+
+    els.lightboxStage.addEventListener("touchend", (e) => {
+      if (e.touches.length < 2) {
+        lightboxState.pinching = false;
+      }
+      if (e.touches.length === 0) {
+        lightboxState.dragging = false;
+      }
+    });
   }
 
   function closeModalUI() {
+    closeImageLightbox();
     els.modal.classList.add("hidden");
     state.activeProduct = null;
     syncBodyOverflow();
@@ -2372,7 +2592,8 @@
         e.preventDefault();
         els.searchInput.focus();
       } else if (e.key === "Escape") {
-        if (!els.modal.classList.contains("hidden")) closeModal();
+        if (els.imageLightbox && !els.imageLightbox.classList.contains("hidden")) closeImageLightbox();
+        else if (!els.modal.classList.contains("hidden")) closeModal();
         else if (!els.quoteDrawer.classList.contains("hidden")) closeQuoteDrawer();
         else if (els.sidebar?.classList.contains("open")) closeMobileSidebar();
       }
@@ -2673,6 +2894,8 @@
     els.quoteClearBtn.addEventListener("click", () => {
       clearQuote({ toastMessage: "Cotización vaciada" });
     });
+
+    setupImageLightbox();
   }
 
   document.addEventListener("DOMContentLoaded", init);

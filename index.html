@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=20261210f" />
+  <link rel="stylesheet" href="styles.css?v=20261210g" />
 </head>
 <body>
   <!-- Encabezado corporativo Krash Depot -->
@@ -382,9 +382,32 @@
     </div>
   </aside>
 
+  <!-- Visor de ampliación / lupa de imagen -->
+  <div id="image-lightbox" class="lightbox-backdrop hidden" role="dialog" aria-modal="true" aria-label="Ampliar imagen del producto">
+    <div class="lightbox-toolbar">
+      <span class="lightbox-title" id="lightbox-title"></span>
+      <div class="lightbox-controls">
+        <button type="button" id="lightbox-zoom-out" class="lightbox-btn" aria-label="Alejar" title="Alejar (−)">−</button>
+        <span class="lightbox-zoom-pct" id="lightbox-zoom-pct">100%</span>
+        <button type="button" id="lightbox-zoom-in" class="lightbox-btn" aria-label="Acercar" title="Acercar (+)">+</button>
+        <button type="button" id="lightbox-zoom-reset" class="lightbox-btn lightbox-btn-text" aria-label="Restablecer zoom" title="Restablecer zoom">1:1</button>
+        <button type="button" id="lightbox-close" class="lightbox-btn lightbox-btn-close" aria-label="Cerrar ampliación" title="Cerrar (Esc)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M18 6 6 18"></path>
+            <path d="m6 6 12 12"></path>
+          </svg>
+        </button>
+      </div>
+    </div>
+    <div class="lightbox-stage" id="lightbox-stage">
+      <img id="lightbox-img" class="lightbox-img" src="" alt="" draggable="false" />
+    </div>
+    <p class="lightbox-hint">Toca o haz clic para ampliar · Arrastra para mover</p>
+  </div>
+
   <!-- Notificación toast -->
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
-  <script src="app.js?v=20261210f" defer></script>
+  <script src="app.js?v=20261210g" defer></script>
 </body>
 </html>
