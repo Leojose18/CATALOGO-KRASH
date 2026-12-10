@@ -389,7 +389,7 @@ SUBCATEGORY_RULES = {
         ("Hornos Microondas", re.compile(r"\bMICROONDAS?\b")),
         ("Hornos de Mesa", re.compile(r"\b(HORNOS?|TOSTA\s*HORNOS?|PUERTA\s+FRANCESA)\b")),
         ("Freidoras", re.compile(r"\b(FREIDORAS?|AIR\s*FRI?YER)\b")),
-        ("Sandwicheras, Tostadoras y Parrilleras", re.compile(r"\b(SANDWICHERAS?|WAFLERAS?|PRO-TOSTADORAS?|TOSTADORAS?|TOSTADOR\s+ELECTRICO|PARRILLERAS?|PARRILLAS?|ASADOR|CUP\s*CAKE\s+MAKER|COOKIE\s+MAKER|PANINI\s+MAKER|TOST[IY]\s*AREPAS?)\b")),
+        ("Sandwicheras, Tostadoras y Parrilleras", re.compile(r"\b(SANDWICHERAS?|WAFLERAS?|PRO-TOSTADORAS?|TOSTADORAS?|TOSTADOR\s+ELECTRICO|PARRILLERAS?|PARRILLAS?|ASADOR|CUP\s*CAKE\s+MAKER|COOKIE\s+MAKER|PANINI\s+MAKER|TOST[IY]\s*AREPAS?|MAQUINA\s+DE\s+DONUTS?|DONUT\s+MAKER)\b")),
         ("Planchas y Vaporizadores", re.compile(r"\b(PLANCHA DE VAPOR|PLANCHA SECA|PLANCHA DE ROPA|VAPORIZADOR|PLANCHA\b)")),
         ("Aspiradoras y Limpieza", re.compile(r"\b(ASPIRADORA|LIMPIADOR|MAQUINA DE COSER)\b")),
         ("Ventiladores y Climatización", re.compile(r"\b(VENTILADOR|ABANICO|CIRCULADOR|ENFRIADOR DE AIRE|HUMIDIFICADOR|DESHUMIDIFICADOR)\b")),
