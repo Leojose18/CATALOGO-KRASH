@@ -280,9 +280,15 @@ def main() -> int:
                     imgs = fut.result()
                     if imgs:
                         url_imgs[u] = imgs
+            try:
+                from cache_web_images import cache_image_list
+            except ImportError:
+                cache_image_list = None
             for code, u in matched_by_code.items():
                 if u in url_imgs:
-                    imgs = url_imgs[u]
+                    imgs = url_imgs[u][:5]
+                    if cache_image_list:
+                        imgs = cache_image_list(imgs)
                     entry = {"img": imgs[0], "src": "web", "url": u}
                     if len(imgs) > 1:
                         entry["gal"] = imgs[1:5]

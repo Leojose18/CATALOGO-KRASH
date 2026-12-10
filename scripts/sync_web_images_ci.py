@@ -178,13 +178,16 @@ def main() -> int:
         CACHE_DIR.mkdir(parents=True, exist_ok=True)
         web_cache_file.write_text(json.dumps(web_img_cache, indent=2), encoding="utf-8")
 
+    from cache_web_images import cache_image_list
+
     updated = 0
     promoted_from: dict[str, int] = {}
     for p, web_url in candidates:
-        imgs = web_img_cache.get(web_url) or []
-        if not imgs:
+        raw_imgs = web_img_cache.get(web_url) or []
+        if not raw_imgs:
             # Si la página en krash-depot.com no devolvió foto utilizable, conservar imagen actual
             continue
+        imgs = cache_image_list(raw_imgs[:5])
         prev_src = p.get("src", "none") if p.get("img") else "none"
         new_gal = imgs[1:5]
         changed = (
