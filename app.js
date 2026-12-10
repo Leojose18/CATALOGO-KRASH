@@ -2126,9 +2126,56 @@
       }
     });
 
+    function commitGlobalSearch() {
+      clearTimeout(searchDebounce);
+      const rawVal = els.searchInput.value;
+      const trimmed = rawVal.trim();
+      const prevCat = state.category;
+      const prevSub = state.subcategory;
+      const prevQuery = state.query;
+      const wasHome = state.viewMode === "home";
+
+      state.query = rawVal;
+      els.searchClear.classList.toggle("hidden", !rawVal);
+
+      if (trimmed.length > 0) {
+        state.category = "Todas";
+        state.subcategory = "Todas";
+        state.expandedCategory = null;
+        if (wasHome) {
+          setViewMode("catalog");
+        }
+        renderCategories();
+        renderSubcategories();
+      }
+
+      applyFilters(true);
+      closeSearchSuggestions();
+
+      const changed = wasHome || prevCat !== state.category || prevSub !== state.subcategory || prevQuery.trim() !== trimmed;
+      if (trimmed.length > 0 && changed) {
+        pushNavState({ viewMode: state.viewMode, overlay: null, modalCode: null });
+      } else {
+        replaceNavState();
+      }
+      els.searchInput.blur();
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+
     els.searchInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        if (state.sugOpen && state.sugIndex >= 0) {
+          const items = els.searchSuggestions.querySelectorAll(".sug-item, .sug-footer");
+          if (items[state.sugIndex]) {
+            items[state.sugIndex].click();
+            return;
+          }
+        }
+        commitGlobalSearch();
+        return;
+      }
       if (!state.sugOpen) {
-        if (e.key === "Enter") closeSearchSuggestions();
         return;
       }
       const items = els.searchSuggestions.querySelectorAll(".sug-item, .sug-footer");
@@ -2146,13 +2193,6 @@
         e.preventDefault();
         state.sugIndex = state.sugIndex <= 0 ? items.length - 1 : state.sugIndex - 1;
         updateSugHighlight();
-      } else if (e.key === "Enter") {
-        if (state.sugIndex >= 0 && items[state.sugIndex]) {
-          e.preventDefault();
-          items[state.sugIndex].click();
-        } else {
-          closeSearchSuggestions();
-        }
       } else if (e.key === "Escape") {
         closeSearchSuggestions();
       }
@@ -2192,12 +2232,7 @@
       }
       const allBtn = e.target.closest('[data-sug-action="search-all"]');
       if (allBtn) {
-        if (state.viewMode === "home") {
-          setViewMode("catalog");
-          pushNavState({ viewMode: "catalog", overlay: null, modalCode: null });
-        }
-        closeSearchSuggestions();
-        els.searchInput.blur();
+        commitGlobalSearch();
       }
     });
 
