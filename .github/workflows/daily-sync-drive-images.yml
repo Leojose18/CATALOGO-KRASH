@@ -32,7 +32,7 @@ jobs:
       - name: 1) Sincronizar imágenes desde krash-depot.com (Prioridad 1) y cachear WebP locales
         run: |
           python3 scripts/sync_web_images_ci.py
-          python3 scripts/cache_web_images.py --workers 6
+          python3 scripts/cache_web_images.py --in-stock-only --workers 8 --retries 2 --timeout 10
 
       - name: 2) Sincronizar imágenes desde carpetas de Google Drive (Prioridad 2)
         env:
@@ -55,5 +55,6 @@ jobs:
             git config user.email "bot@krash-depot.com"
             git add data/catalog.json assets/products/
             git commit -m "chore(images): sincronización diaria (krash-depot -> Drive)"
+            git pull --rebase -X theirs origin main || (git rebase --abort && git pull --no-edit -X ours origin main)
             git push
           fi
