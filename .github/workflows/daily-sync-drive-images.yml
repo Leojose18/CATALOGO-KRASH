@@ -43,18 +43,21 @@ jobs:
           GDRIVE_API_KEY: ${{ secrets.GDRIVE_API_KEY }}
         run: python3 scripts/sync_drive_images_ci.py
 
-      - name: 3) Auditar integridad de imágenes y categorías (modo estricto)
+      - name: 3) Sincronizar imágenes desde Internet con verificación estricta (Prioridad 3)
+        run: python3 scripts/sync_internet_images_ci.py --limit 40
+
+      - name: 4) Auditar integridad de imágenes y categorías (modo estricto)
         run: python3 scripts/audit_images.py --strict --check-cat
 
       - name: Publicar nuevas imágenes si hubo cambios
         run: |
-          if git diff --quiet data/catalog.json && [ -z "$(git status --porcelain assets/products)" ]; then
-            echo "No hubo nuevas imágenes en krash-depot.com ni Google Drive."
+          if git diff --quiet data/catalog.json data/internet_images.json && [ -z "$(git status --porcelain assets/products)" ]; then
+            echo "No hubo nuevas imágenes en krash-depot.com, Google Drive ni Internet."
           else
             git config user.name "Krash Catalog Bot"
             git config user.email "bot@krash-depot.com"
-            git add data/catalog.json assets/products/
-            git commit -m "chore(images): sincronización diaria (krash-depot -> Drive)"
+            git add data/catalog.json data/internet_images.json assets/products/
+            git commit -m "chore(images): sincronización diaria (krash-depot -> Drive -> Internet)"
             git pull --rebase -X theirs origin main || (git rebase --abort && git pull --no-edit -X ours origin main)
             git push
           fi
