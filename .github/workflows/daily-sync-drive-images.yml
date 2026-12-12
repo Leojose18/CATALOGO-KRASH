@@ -57,6 +57,7 @@ jobs:
             git config user.name "Krash Catalog Bot"
             git config user.email "bot@krash-depot.com"
             git add data/catalog.json data/internet_images.json assets/products/
+            if [ -f data/internet_miss_cache.json ]; then git add data/internet_miss_cache.json; fi
             git commit -m "chore(images): sincronización diaria (krash-depot -> Drive -> Internet)"
             git pull --rebase -X theirs origin main || (git rebase --abort && git pull --no-edit -X ours origin main)
             git push

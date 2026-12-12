@@ -38,6 +38,7 @@ DATA_DIR = REPO_ROOT / "data"
 PRODUCTS_IMG_DIR = REPO_ROOT / "assets" / "products"
 CATALOG_JSON = DATA_DIR / "catalog.json"
 INTERNET_IMAGES_JSON = DATA_DIR / "internet_images.json"
+MISS_CACHE_JSON = DATA_DIR / "internet_miss_cache.json"
 OVERRIDES_JSON = DATA_DIR / "image_overrides.json"
 
 USER_AGENT = (
@@ -215,6 +216,7 @@ def download_and_optimize(img_url: str, dest: Path, timeout: int = 12) -> bool:
 def main() -> int:
     parser = argparse.ArgumentParser(description="Prioridad 3: búsqueda estricta de imágenes en Internet")
     parser.add_argument("--limit", type=int, default=35, help="Máximo de productos nuevos por ejecución")
+    parser.add_argument("--cooldown-hours", type=float, default=24.0, help="Horas antes de reintentar un modelo no encontrado")
     parser.add_argument("--dry-run", action="store_true", help="Solo simular sin modificar archivos")
     args = parser.parse_args()
 
@@ -224,9 +226,13 @@ def main() -> int:
 
     catalog = json.loads(CATALOG_JSON.read_text(encoding="utf-8"))
     internet_db = json.loads(INTERNET_IMAGES_JSON.read_text(encoding="utf-8")) if INTERNET_IMAGES_JSON.exists() else {}
+    miss_cache = json.loads(MISS_CACHE_JSON.read_text(encoding="utf-8")) if MISS_CACHE_JSON.exists() else {}
     overrides = json.loads(OVERRIDES_JSON.read_text(encoding="utf-8")) if OVERRIDES_JSON.exists() else {}
     blocked_codes = set(overrides.get("blocked_codes", []))
     manual_overrides = overrides.get("overrides", {})
+
+    now_ts = time.time()
+    cooldown_sec = max(0.0, args.cooldown_hours * 3600.0)
 
     candidates = []
     for p in catalog.get("products", []):
@@ -239,14 +245,17 @@ def main() -> int:
         if not is_specific_model(model):
             continue
         brand = detect_brand(p.get("d", ""))
-        # Priorizar productos con marca reconocida (mayor precisión)
         if not brand:
+            continue
+        last_miss = float(miss_cache.get(code, 0) or 0)
+        if cooldown_sec > 0 and (now_ts - last_miss) < cooldown_sec:
             continue
         candidates.append((p, model, brand))
 
-    print(f"Candidatos en stock sin imagen (marca + modelo específico): {len(candidates)} (límite={args.limit})")
+    print(f"Candidatos nuevos/pendientes en stock sin imagen: {len(candidates)} (límite={args.limit})")
     resolved = 0
     checked = 0
+    miss_updated = False
 
     for p, model, brand in candidates[: args.limit]:
         checked += 1
@@ -288,6 +297,9 @@ def main() -> int:
 
         if chosen:
             resolved += 1
+            if code in miss_cache:
+                miss_cache.pop(code, None)
+                miss_updated = True
             print(f"  [OK] {code:16s} | {model:16s} | {brand:10s} -> {chosen['image_url'][:75]}")
             if not args.dry_run:
                 p["img"] = f"assets/products/inet_{code}.webp"
@@ -300,7 +312,10 @@ def main() -> int:
                     "page_url": chosen["page_url"],
                     "title": chosen["title"],
                 }
-        time.sleep(0.35)
+        else:
+            miss_cache[code] = int(now_ts)
+            miss_updated = True
+        time.sleep(0.25)
 
     if resolved > 0 and not args.dry_run:
         CATALOG_JSON.write_text(
@@ -309,6 +324,12 @@ def main() -> int:
         )
         INTERNET_IMAGES_JSON.write_text(
             json.dumps(internet_db, ensure_ascii=False, indent=2),
+            encoding="utf-8",
+        )
+
+    if miss_updated and not args.dry_run:
+        MISS_CACHE_JSON.write_text(
+            json.dumps(miss_cache, ensure_ascii=False, separators=(",", ":")),
             encoding="utf-8",
         )
 

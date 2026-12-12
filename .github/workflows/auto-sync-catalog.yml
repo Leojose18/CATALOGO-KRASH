@@ -25,21 +25,37 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Sincronizar CSV desde Google Drive
+      - name: Instalar dependencias de imagen y Google Auth
+        run: pip install --quiet pillow google-auth requests
+
+      - name: 1) Sincronizar CSV desde Google Drive y krash-depot.com (Prioridad 1)
         run: python3 scripts/update_prices_ci.py
 
-      - name: Auditar integridad de imágenes y categorías
+      - name: 2) Sincronizar imágenes desde carpetas de Google Drive (Prioridad 2)
+        env:
+          GDRIVE_SERVICE_ACCOUNT_JSON: ${{ secrets.GDRIVE_SERVICE_ACCOUNT_JSON }}
+          GDRIVE_CLIENT_ID: ${{ secrets.GDRIVE_CLIENT_ID }}
+          GDRIVE_CLIENT_SECRET: ${{ secrets.GDRIVE_CLIENT_SECRET }}
+          GDRIVE_REFRESH_TOKEN: ${{ secrets.GDRIVE_REFRESH_TOKEN }}
+          GDRIVE_API_KEY: ${{ secrets.GDRIVE_API_KEY }}
+        run: python3 scripts/sync_drive_images_ci.py
+
+      - name: 3) Sincronizar imágenes desde Internet con verificación estricta (Prioridad 3)
+        run: python3 scripts/sync_internet_images_ci.py --limit 20
+
+      - name: 4) Auditar integridad de imágenes y categorías
         run: python3 scripts/audit_images.py --strict --check-cat
 
       - name: Publicar cambios si hubo actualizaciones
         run: |
-          if git diff --quiet data/catalog.json && [ -z "$(git status --porcelain assets/products)" ]; then
-            echo "No hubo cambios en data/catalog.json."
+          if git diff --quiet data/catalog.json data/internet_images.json && [ -z "$(git status --porcelain assets/products data/internet_miss_cache.json)" ]; then
+            echo "No hubo cambios en catálogo ni imágenes."
           else
             git config user.name "Krash Catalog Bot"
             git config user.email "bot@krash-depot.com"
-            git add data/catalog.json assets/products/
-            git commit -m "chore(sync): actualizar precios y stock desde Drive"
+            git add data/catalog.json data/internet_images.json assets/products/
+            if [ -f data/internet_miss_cache.json ]; then git add data/internet_miss_cache.json; fi
+            git commit -m "chore(sync): actualizar precios, stock e imágenes (Web -> Drive -> Internet)"
             git pull --rebase -X theirs origin main || (git rebase --abort && git pull --no-edit -X ours origin main)
             git push
           fi
