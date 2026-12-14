@@ -691,9 +691,9 @@
   },
   "TELACCMILL014": {
     "model": "VQD145",
-    "image_url": "https://phonearmor.com.au/wp-content/uploads/2026/05/Miccell-D145-4-in-1-product-2553-300x300.png",
-    "page_url": "https://phonearmor.com.au/product/miccell-d145-4-in-1-cable-240w/",
-    "title": "4-in-1 Charger Cable 240W, USB-C and Lightning | Miccell D145"
+    "image_url": "https://miccelltech-cdn-main.b-cdn.net/uploads/shop/20250627/b34b776242796adb80882b7e80b244d2.jpg",
+    "page_url": "https://www.miccelltech.com/products/d145-4-in-1-multi-function-data-cable.html",
+    "title": "Miccell D145 (VQD145) 4-in-1 Multi-function Data Cable"
   },
   "TELACCMILL005": {
     "model": "VQD09CAC",
@@ -4132,5 +4132,53 @@
     "image_url": "https://www.hotwav.com/cdn/shop/files/pad15-pro__02.jpg?v=1787730217&width=2952",
     "page_url": "https://www.hotwav.com/products/hotwav-pad-15-pro-android-tablet-pc",
     "title": "Hotwav Pad 15 Pro 4+128 Twilight Purple"
+  },
+  "HOGMISCROY002": {
+    "model": "RCF24L",
+    "image_url": "https://http2.mlstatic.com/D_NQ_NP_692045-MLV76031363287_042024-O.webp",
+    "page_url": "",
+    "title": "Caja Fuerte Digital Royal RCF24L"
+  },
+  "HOGLICOST041": {
+    "model": "OSTBLSTKAPBRD",
+    "image_url": "https://osterla.vtexassets.com/arquivos/ids/159224-800-auto?v=638327521320870000&width=800&height=auto&aspect=true",
+    "page_url": "https://www.osterlatinamerica.com/licuadora-oster-con-jarra-de-plastico-y-control-de-perilla--blstkapbrd/p",
+    "title": "Licuadora Oster 2V Vaso Plástico 1.25L Negra BLSTKAPBRD"
+  },
+  "CARBOCSAK257": {
+    "model": "MIC2002P",
+    "image_url": "https://cdn11.bigcommerce.com/s-mivyx18b6b/images/stencil/1280x1280/products/49241/1236649/WhatsApp-Image-2024-11-16-at-11-54-56-AM__25711.1733957457.jpg?c=1",
+    "page_url": "https://www.aallyandsons.com/microphone-sankey-mic-2002-wired-wireless/",
+    "title": "Sankey MIC-2002P Micrófono Profesional Inalámbrico"
+  },
+  "HOGFREROY009": {
+    "model": "RFEA20B",
+    "image_url": "https://www.vidapanama.com/components/com_jshopping/files/img_products/full_RFEA20B.jpg",
+    "page_url": "https://www.vidapanama.com/index.php?option=com_jshopping&controller=product&task=view&category_id=53&product_id=496&Itemid=0&lang=es",
+    "title": "Freidora de Aceite 2L Royal RFEA20B"
+  },
+  "TELACCLALA021": {
+    "model": "GAR264",
+    "image_url": "https://assets.kenzz.com/processed/058895471b33993583e3275b0a2a859f1b076894d6e4b6ce82257621e298a0d6_1200.webp",
+    "page_url": "https://tienda1hora.com.mx/product/bateria-portatil-10000mah-1hora-gar264-carga-rapida-22-5w-color-negro/",
+    "title": "1HORA GAR264 Power Bank 10000mAh 22.5W Negro"
+  },
+  "EMPESPE0011": {
+    "model": "7591460000080",
+    "image_url": "https://coseimpa.com/wp-content/uploads/2026/08/7591460000080-2-jpg.webp",
+    "page_url": "https://coseimpa.com",
+    "title": "Protector de Voltaje Aire Acondicionado Toma a Toma 120V Spectrum 7591460000080"
+  },
+  "EMPESPE0015": {
+    "model": "7591460000011",
+    "image_url": "https://coseimpa.com/wp-content/uploads/2026/08/7591460000011-2-jpg.webp",
+    "page_url": "https://coseimpa.com/producto/protector-p-nevera-ult-gen-toma-toma-110v-spectrum/",
+    "title": "Protector de Voltaje Nevera Toma a Toma 120V Spectrum 7591460000011"
+  },
+  "NACEXELN014": {
+    "model": "GSME120",
+    "image_url": "https://www.grupodebiase.com/6661-large_default/protectores-protector-equipo-electronico-3-tomas-120v-exceline-gsme120.jpg",
+    "page_url": "https://www.grupodebiase.com/6661-large_default/protectores-protector-equipo-electronico-3-tomas-120v-exceline-gsme120.jpg",
+    "title": "Protector de Voltaje Exceline GSME120 3 Tomas 120VAC"
   }
 }

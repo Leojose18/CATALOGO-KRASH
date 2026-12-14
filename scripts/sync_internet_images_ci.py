@@ -49,6 +49,7 @@ USER_AGENT = (
 KNOWN_BRANDS = (
     "SAMSUNG", "LG", "HISENSE", "APPLE", "IPHONE", "XIAOMI", "REDMI", "INFINIX",
     "HONOR", "TECNO", "MOTOROLA", "OPPO", "REALME", "NOKIA", "HUAWEI", "TCL",
+    "HOTWAV", "MICCELL", "1HORA", "EXCELINE", "SPECTRUM", "GARLUX",
     "SANKEY", "FRIGILUX", "ROYAL", "OSTER", "NINJA", "CUISINART", "HAMILTON",
     "BLACK+DECKER", "BLACK & DECKER", "WHIRLPOOL", "MABE", "GE", "CONDOR",
     "GASCO", "SONY", "JBL", "BOSE", "JVC", "PANASONIC", "PHILIPS", "EPSON",
@@ -88,19 +89,46 @@ def is_specific_model(model: str) -> bool:
     return True
 
 
-def detect_brand(desc: str) -> str:
+def detect_brand(desc: str, model: str = "") -> str:
     up = (desc or "").upper()
     for b in KNOWN_BRANDS:
         if re.search(rf"\b{re.escape(b)}\b", up):
             return b
+    m_up = (model or "").upper().strip()
+    if re.fullmatch(r"GAR\d{2,4}[A-Z]?", m_up):
+        return "1HORA"
+    if re.fullmatch(r"VQ[A-Z]?\d{2,4}[A-Z]?", m_up):
+        return "MICCELL"
+    if m_up.startswith("OST") and len(m_up) >= 7:
+        return "OSTER"
     return ""
 
 
+# Prioridad 3A: páginas oficiales de la marca (consultadas SIEMPRE primero)
+OFFICIAL_BRAND_STORES: dict[str, list[tuple[str, str]]] = {
+    "OSTER": [("vtex", "https://www.osterlatinamerica.com")],
+    "HOTWAV": [("shopify", "https://www.hotwav.com")],
+    "HISENSE": [
+        ("wp", "https://www.hisensecac.com"),
+        ("wp", "https://hisense.com.co"),
+    ],
+    "SAMSUNG": [("samsung", "https://searchapi.samsung.com")],
+    "FRIGILUX": [("shopify", "https://frigilux.com")],
+    "CONDOR": [("wp", "https://condor.com.ve")],
+    "XTECH": [("wp", "https://www.xtechamericas.com")],
+    "WAHL": [("shopify", "https://wahlusa.com")],
+    "1HORA": [("wp", "https://tienda1hora.com.mx")],
+    "MICCELL": [("wp", "https://miccellusa.com")],
+}
+
+# Prioridad 3B: otras páginas verificadas (solo si no se encontró en la página oficial de la marca)
 SHOPIFY_STORES = (
     "https://www.multimax.net",
     "https://rodelag.com",
     "https://selectopa.com",
     "https://superaudio.net",
+    "https://titan.com.pa",
+    "https://elpuntazotiendas.com",
 )
 
 VTEX_STORES = (
@@ -108,47 +136,128 @@ VTEX_STORES = (
 )
 
 
-def search_retail_images(model: str, timeout: int = 10) -> list[dict]:
-    """Busca coincidencias exactas por modelo en catálogos públicos JSON (VTEX/Shopify)."""
-    q = urllib.parse.quote_plus(model)
-    results: list[dict] = []
+def _query_vtex(base: str, q: str, tier: str, timeout: int) -> list[dict]:
+    out: list[dict] = []
+    url = f"{base}/api/catalog_system/pub/products/search?ft={q}"
+    try:
+        req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept": "application/json"})
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            data = json.loads(resp.read().decode("utf-8", errors="ignore"))
+        if isinstance(data, list):
+            for item in data[:4]:
+                title = item.get("productName") or ""
+                link = item.get("link") or ""
+                for sku in (item.get("items") or [])[:1]:
+                    for img in (sku.get("images") or [])[:1]:
+                        img_url = img.get("imageUrl") or ""
+                        if img_url.startswith("http"):
+                            out.append({"image_url": img_url, "page_url": link, "title": title, "tier": tier})
+    except Exception:
+        pass
+    return out
 
-    for base in VTEX_STORES:
-        url = f"{base}/api/catalog_system/pub/products/search?ft={q}"
-        try:
-            req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept": "application/json"})
-            with urllib.request.urlopen(req, timeout=timeout) as resp:
-                data = json.loads(resp.read().decode("utf-8", errors="ignore"))
-            if isinstance(data, list):
-                for item in data[:4]:
-                    title = item.get("productName") or ""
-                    link = item.get("link") or ""
-                    for sku in (item.get("items") or [])[:1]:
-                        for img in (sku.get("images") or [])[:1]:
-                            img_url = img.get("imageUrl") or ""
-                            if img_url.startswith("http"):
-                                results.append({"image_url": img_url, "page_url": link, "title": title})
-        except Exception:
-            continue
 
-    for base in SHOPIFY_STORES:
-        url = f"{base}/search/suggest.json?q={q}&resources[type]=product"
-        try:
-            req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept": "application/json"})
-            with urllib.request.urlopen(req, timeout=timeout) as resp:
-                data = json.loads(resp.read().decode("utf-8", errors="ignore"))
-            prods = data.get("resources", {}).get("results", {}).get("products", [])
-            for item in prods[:4]:
-                title = item.get("title") or ""
-                img_url = item.get("image") or ""
+def _query_shopify(base: str, q: str, tier: str, timeout: int) -> list[dict]:
+    out: list[dict] = []
+    url = f"{base}/search/suggest.json?q={q}&resources[type]=product"
+    try:
+        req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept": "application/json"})
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            data = json.loads(resp.read().decode("utf-8", errors="ignore"))
+        prods = data.get("resources", {}).get("results", {}).get("products", [])
+        for item in prods[:4]:
+            title = item.get("title") or ""
+            img_url = item.get("image") or ""
+            if img_url.startswith("//"):
+                img_url = "https:" + img_url
+            rel = item.get("url") or ""
+            page_url = (base + rel) if rel.startswith("/") else rel
+            if img_url.startswith("http"):
+                out.append({"image_url": img_url, "page_url": page_url, "title": title, "tier": tier})
+    except Exception:
+        pass
+    return out
+
+
+def _query_wp(base: str, q: str, tier: str, timeout: int) -> list[dict]:
+    out: list[dict] = []
+    url = f"{base}/wp-json/wp/v2/product?search={q}&_embed=1&per_page=4"
+    try:
+        req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept": "application/json"})
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            data = json.loads(resp.read().decode("utf-8", errors="ignore"))
+        if isinstance(data, list):
+            for item in data[:4]:
+                title = html.unescape((item.get("title") or {}).get("rendered") or "")
+                link = item.get("link") or ""
+                media = ((item.get("_embedded") or {}).get("wp:featuredmedia") or [{}])[0]
+                img_url = media.get("source_url") or ""
+                if img_url.startswith("http"):
+                    out.append({"image_url": img_url, "page_url": link, "title": title, "tier": tier})
+    except Exception:
+        pass
+    return out
+
+
+def _query_samsung(q: str, tier: str, timeout: int) -> list[dict]:
+    out: list[dict] = []
+    url = (
+        "https://searchapi.samsung.com/v6/front/b2c/product/finder/global"
+        f"?type=01000000&siteCode=latin&start=0&num=4&searchvalue={q}"
+    )
+    try:
+        req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept": "application/json"})
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            data = json.loads(resp.read().decode("utf-8", errors="ignore"))
+        for prod in ((data.get("response") or {}).get("resultData") or {}).get("productList") or []:
+            for m in (prod.get("modelList") or [])[:2]:
+                title = f"{m.get('displayName', '')} {m.get('modelCode', '')}".strip()
+                img_url = m.get("thumbUrl") or ""
                 if img_url.startswith("//"):
                     img_url = "https:" + img_url
-                rel = item.get("url") or ""
-                page_url = (base + rel) if rel.startswith("/") else rel
+                pdp = m.get("pdpUrl") or ""
+                page_url = f"https://www.samsung.com{pdp}" if pdp.startswith("/") else pdp
                 if img_url.startswith("http"):
-                    results.append({"image_url": img_url, "page_url": page_url, "title": title})
-        except Exception:
-            continue
+                    out.append({"image_url": img_url, "page_url": page_url, "title": title, "tier": tier})
+    except Exception:
+        pass
+    return out
+
+
+def _clean_query_model(model: str, brand: str) -> str:
+    m = (model or "").strip()
+    b = (brand or "").upper()
+    if b == "OSTER" and m.upper().startswith("OST") and len(m) >= 7:
+        return m[3:]
+    return m
+
+
+def search_retail_images(model: str, brand: str = "", timeout: int = 10) -> list[dict]:
+    """
+    Prioridad 3:
+      3A) Busca PRIMERO en las páginas oficiales de la marca (`brand`).
+      3B) Luego en otras páginas de retail verificadas (VTEX/Shopify).
+    """
+    q_model = _clean_query_model(model, brand)
+    q = urllib.parse.quote_plus(q_model)
+    results: list[dict] = []
+
+    # 3A) Páginas oficiales de la marca
+    for kind, base in OFFICIAL_BRAND_STORES.get((brand or "").upper(), []):
+        if kind == "vtex":
+            results.extend(_query_vtex(base, q, "official", timeout))
+        elif kind == "shopify":
+            results.extend(_query_shopify(base, q, "official", timeout))
+        elif kind == "wp":
+            results.extend(_query_wp(base, q, "official", timeout))
+        elif kind == "samsung":
+            results.extend(_query_samsung(q, "official", timeout))
+
+    # 3B) Otras páginas verificadas
+    for base in VTEX_STORES:
+        results.extend(_query_vtex(base, q, "retail", timeout))
+    for base in SHOPIFY_STORES:
+        results.extend(_query_shopify(base, q, "retail", timeout))
 
     return results
 
@@ -244,7 +353,7 @@ def main() -> int:
         model = (p.get("m") or "").strip()
         if not is_specific_model(model):
             continue
-        brand = detect_brand(p.get("d", ""))
+        brand = detect_brand(p.get("d", ""), model)
         if not brand:
             continue
         last_miss = float(miss_cache.get(code, 0) or 0)
@@ -260,10 +369,10 @@ def main() -> int:
     for p, model, brand in candidates[: args.limit]:
         checked += 1
         code = p["c"]
-        nmod = norm_alnum(model)
+        nmod = norm_alnum(_clean_query_model(model, brand))
         nbrand = norm_alnum(brand)
         try:
-            hits = search_retail_images(model)
+            hits = search_retail_images(model, brand)
         except Exception as exc:
             print(f"  [WARN] Error buscando {code} ({model}): {exc}")
             continue
@@ -300,7 +409,8 @@ def main() -> int:
             if code in miss_cache:
                 miss_cache.pop(code, None)
                 miss_updated = True
-            print(f"  [OK] {code:16s} | {model:16s} | {brand:10s} -> {chosen['image_url'][:75]}")
+            tier_tag = "3A-OFICIAL" if chosen.get("tier") == "official" else "3B-WEB"
+            print(f"  [OK {tier_tag}] {code:16s} | {model:16s} | {brand:10s} -> {chosen['image_url'][:75]}")
             if not args.dry_run:
                 p["img"] = f"assets/products/inet_{code}.webp"
                 p["src"] = "internet"
