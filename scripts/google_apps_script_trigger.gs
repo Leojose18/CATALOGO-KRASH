@@ -25,6 +25,9 @@
 
 const CONFIG = {
   CSV_FILE_ID: "1nxitwE3crrP7XPcf4qvWBzlCPawWOunb", // PRECIOS_ACTUALIZADOS_KRASH.csv
+  FICHAS_FOLDER_ID: "1LeZ4u9NxIk5S_D5TlALZ3NUVqTuZZ4La", // CATALOGO FICHAS (solo lectura / compartida)
+  PUBLIC_IMAGES_FOLDER_ID: "1-hbGzlGZu6WQ5Q6oNLKIrjBTSwocF-DG", // IMAGENES CATALOGO (propia y pública)
+  MIRROR_SUBFOLDER_NAME: "FICHAS_AUTO_SYNC",
   GITHUB_OWNER: "Leojose18",
   GITHUB_REPO: "CATALOGO-KRASH",
   WORKFLOW_FILE: "auto-sync-catalog.yml",
@@ -34,7 +37,9 @@ const CONFIG = {
 
 /**
  * Función principal ejecutada automáticamente cada 15 minutos.
- * Solo dispara GitHub Actions si el CSV cambió en Google Drive.
+ * 1) Espeja fichas/imágenes nuevas desde CATALOGO FICHAS hacia IMAGENES CATALOGO/FICHAS_AUTO_SYNC
+ *    (no requiere ser administrador de CATALOGO FICHAS, basta tener acceso de lectura).
+ * 2) Dispara GitHub Actions si cambió el CSV o si entraron fichas nuevas.
  */
 function verificarYDispararCatalogo() {
   const props = PropertiesService.getScriptProperties();
@@ -42,12 +47,22 @@ function verificarYDispararCatalogo() {
   const currentUpdatedMs = String(file.getLastUpdated().getTime());
   const lastSyncedMs = props.getProperty("LAST_CSV_MODIFIED") || "";
 
-  if (currentUpdatedMs === lastSyncedMs) {
-    Logger.log("Sin cambios en PRECIOS_ACTUALIZADOS_KRASH.csv (última mod: " + file.getLastUpdated() + ").");
+  let nuevasFichas = 0;
+  try {
+    nuevasFichas = espejarFichasNuevas_(props);
+  } catch (err) {
+    Logger.log("Aviso al revisar CATALOGO FICHAS: " + err);
+  }
+
+  const csvCambio = currentUpdatedMs !== lastSyncedMs;
+  if (!csvCambio && nuevasFichas === 0) {
+    Logger.log("Sin cambios en CSV ni fichas nuevas (última mod CSV: " + file.getLastUpdated() + ").");
     return;
   }
 
-  Logger.log("Cambio detectado en CSV (" + file.getLastUpdated() + "). Disparando GitHub Actions...");
+  Logger.log(
+    "Cambios detectados (csvCambio=" + csvCambio + ", nuevasFichas=" + nuevasFichas + "). Disparando GitHub Actions..."
+  );
   const ok = dispararWorkflowGitHub_();
   if (ok) {
     props.setProperty("LAST_CSV_MODIFIED", currentUpdatedMs);
@@ -57,11 +72,73 @@ function verificarYDispararCatalogo() {
 }
 
 /**
+ * Copia automáticamente imágenes nuevas (modificadas desde la última revisión)
+ * desde CATALOGO FICHAS (compartida) a IMAGENES CATALOGO/FICHAS_AUTO_SYNC (propia y pública).
+ */
+function espejarFichasNuevas_(props) {
+  const nowMs = Date.now();
+  const savedMs = Number(props.getProperty("LAST_FICHAS_SYNC_MS") || "0");
+  // En la primera corrida revisa solo los últimos 7 días para ser ultra rápido
+  const sinceMs = savedMs > 0 ? savedMs : nowMs - 7 * 24 * 60 * 60 * 1000;
+
+  const srcRoot = DriveApp.getFolderById(CONFIG.FICHAS_FOLDER_ID);
+  const dstRoot = DriveApp.getFolderById(CONFIG.PUBLIC_IMAGES_FOLDER_ID);
+  const dstFolder = obtenerOCrearSubcarpeta_(dstRoot, CONFIG.MIRROR_SUBFOLDER_NAME);
+
+  // Índice rápido de nombres ya copiados para evitar duplicados
+  const existingNames = {};
+  const existingIter = dstFolder.getFiles();
+  while (existingIter.hasNext()) {
+    existingNames[existingIter.next().getName().toLowerCase()] = true;
+  }
+
+  let copied = 0;
+  const MAX_COPY_PER_RUN = 25;
+
+  function recorrer(folder, depth) {
+    if (depth > 3 || copied >= MAX_COPY_PER_RUN) return;
+    const files = folder.getFiles();
+    while (files.hasNext() && copied < MAX_COPY_PER_RUN) {
+      const f = files.next();
+      const mime = (f.getMimeType() || "").toLowerCase();
+      if (!mime.startsWith("image/") || mime.indexOf("photoshop") !== -1) continue;
+      if (f.getLastUpdated().getTime() <= sinceMs) continue;
+      const name = f.getName();
+      if (existingNames[name.toLowerCase()]) continue;
+      f.makeCopy(name, dstFolder);
+      existingNames[name.toLowerCase()] = true;
+      copied++;
+    }
+    const subs = folder.getFolders();
+    while (subs.hasNext() && copied < MAX_COPY_PER_RUN) {
+      recorrer(subs.next(), depth + 1);
+    }
+  }
+
+  recorrer(srcRoot, 0);
+  props.setProperty("LAST_FICHAS_SYNC_MS", String(nowMs));
+  if (copied > 0) {
+    Logger.log("Fichas nuevas espejadas a IMAGENES CATALOGO/" + CONFIG.MIRROR_SUBFOLDER_NAME + ": " + copied);
+  }
+  return copied;
+}
+
+function obtenerOCrearSubcarpeta_(parent, name) {
+  const it = parent.getFoldersByName(name);
+  return it.hasNext() ? it.next() : parent.createFolder(name);
+}
+
+/**
  * Ejecuta esta función manualmente si deseas forzar una sincronización inmediata.
  */
 function forzarSincronizacionAhora() {
   const props = PropertiesService.getScriptProperties();
   const file = DriveApp.getFileById(CONFIG.CSV_FILE_ID);
+  try {
+    espejarFichasNuevas_(props);
+  } catch (err) {
+    Logger.log("Aviso al revisar CATALOGO FICHAS: " + err);
+  }
   const ok = dispararWorkflowGitHub_();
   if (ok) {
     props.setProperty("LAST_CSV_MODIFIED", String(file.getLastUpdated().getTime()));
