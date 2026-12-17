@@ -38,9 +38,10 @@ El script:
 
 Para evitar fotos cruzadas, modelos mal emparejados, marcas/colores incompatibles o archivos rotos, el catálogo cuenta con un **proceso automático de 4 capas**:
 
-1. **Emparejamiento estricto (sin recortes ciegos)** en `scripts/sync_catalog.py` y `scripts/update_prices_ci.py`:
+1. **Emparejamiento estricto y prohibición absoluta de fotos con precios** en `scripts/sync_catalog.py`, `scripts/sync_drive_images_ci.py`, `scripts/cache_web_images.py`, `scripts/sync_internet_images_ci.py` y `scripts/update_prices_ci.py`:
+   - **Nunca se seleccionan fotos con precios ni flyers promocionales**: se bloquean tanto por nombre/ruta/URL (`Promo`, `Cashea`, `Crediscore`, `Cuotas`, `Hist`, `Feed`, `Oferta`, `Descuento`, `$`) como por inspección visual **OCR (`tesseract-ocr`)** sobre cada imagen principal y de galería (incluyendo detección de texto blanco invertido sobre etiquetas de precio rojas/amarillas).
    - En Google Drive se exigen tokens alfanuméricos completos (letras + dígitos) y se valida coherencia de carpeta/marca (por ejemplo, `CATALOGO FICHAS` solo aplica a artículos Sankey y cada subcarpeta exige coincidencia de tipo de producto).
-   - En `krash-depot.com` se exige coincidencia exacta por segmentos del slug y se excluyen registros internos (`STOCK POR RECIBIR`).
+   - En `krash-depot.com` se exige coincidencia exacta por segmentos del slug y se excluyen registros internos (`STOCK POR RECIBIR`) y banners promocionales compartidos entre categorías.
    - En CI nunca se heredan fotos por códigos de barras genéricos ni se sobrescriben productos limpiados o verificados manualmente.
 2. **Registro oficial de control (`data/image_overrides.json`)**:
    - `verified_overrides`: fotos verificadas manualmente con máxima prioridad (nunca serán sobrescritas por sincronizaciones automáticas).

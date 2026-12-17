@@ -21,6 +21,12 @@ from pathlib import Path
 
 from PIL import Image, ImageOps
 
+from audit_images import (
+    BLOCKED_PRICE_BANNER_FILES,
+    detect_price_in_image,
+    is_price_or_promo_flyer_name,
+)
+
 SCRIPT_DIR = Path(__file__).resolve().parent
 REPO_ROOT = SCRIPT_DIR.parent
 DATA_DIR = REPO_ROOT / "data"
@@ -28,6 +34,7 @@ PRODUCTS_IMG_DIR = REPO_ROOT / "assets" / "products"
 CATALOG_JSON = DATA_DIR / "catalog.json"
 
 EXTERNAL_HOSTS_TO_CACHE = ("postimg.cc", "postimage.org", "postimages.org")
+REJECTED_PRICE_BANNER = "__REJECTED_PRICE_BANNER__"
 USER_AGENT = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
     "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
@@ -60,14 +67,22 @@ def is_postimage_error_banner(im: Image.Image) -> bool:
 
 
 def cache_remote_image_to_webp(url: str, max_retries: int = 2, timeout: int = 10) -> str | None:
-    """Descarga una imagen remota, verifica que no sea banner 503 y la guarda en WebP."""
+    """Descarga una imagen remota, verifica que no sea banner 503 ni contenga precios y la guarda en WebP."""
+    if is_price_or_promo_flyer_name(url):
+        return REJECTED_PRICE_BANNER
     if not needs_local_cache(url):
         return url
 
     PRODUCTS_IMG_DIR.mkdir(parents=True, exist_ok=True)
     rel_path = local_rel_path_for_url(url)
     dest = REPO_ROOT / rel_path
+    if dest.name.lower() in BLOCKED_PRICE_BANNER_FILES:
+        dest.unlink(missing_ok=True)
+        return REJECTED_PRICE_BANNER
     if dest.exists() and dest.stat().st_size > 500:
+        if detect_price_in_image(dest, force_ocr=False):
+            dest.unlink(missing_ok=True)
+            return REJECTED_PRICE_BANNER
         return rel_path
 
     for attempt in range(1, max_retries + 1):
@@ -103,6 +118,10 @@ def cache_remote_image_to_webp(url: str, max_retries: int = 2, timeout: int = 10
 
             im.thumbnail((900, 900), Image.Resampling.LANCZOS)
             im.save(dest, "WEBP", quality=84, method=4)
+            # Regla estricta: NUNCA guardar fotos con precios o flyers promocionales
+            if detect_price_in_image(dest, force_ocr=True):
+                dest.unlink(missing_ok=True)
+                return REJECTED_PRICE_BANNER
             return rel_path
         except Exception:
             if attempt < max_retries:
@@ -113,13 +132,15 @@ def cache_remote_image_to_webp(url: str, max_retries: int = 2, timeout: int = 10
 
 
 def cache_image_list(urls: list[str]) -> list[str]:
-    """Convierte una lista de URLs (img + gal) a rutas locales WebP cuando aplique."""
+    """Convierte una lista de URLs (img + gal) a rutas locales WebP, descartando fotos con precios."""
     out: list[str] = []
     for u in urls:
-        if not u:
+        if not u or is_price_or_promo_flyer_name(u):
             continue
         if needs_local_cache(u):
             local = cache_remote_image_to_webp(u)
+            if local == REJECTED_PRICE_BANNER:
+                continue
             if local:
                 out.append(local)
             else:

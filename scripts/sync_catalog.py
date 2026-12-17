@@ -33,6 +33,9 @@ from PIL import Image
 
 from audit_images import (
     audit_catalog,
+    clean_catalog_issues,
+    detect_price_in_image,
+    is_price_or_promo_flyer_name,
     load_image_overrides,
     recompute_stats,
     validate_drive_match,
@@ -170,7 +173,9 @@ def build_drive_lookup(drive_images: list) -> dict:
     )
     lookup = {}
     for img in ordered_images:
-        if is_non_front_image(img.get("name", "")):
+        dname = img.get("name", "")
+        dpath = img.get("path", "")
+        if is_non_front_image(dname) or is_price_or_promo_flyer_name(dname) or is_price_or_promo_flyer_name(dpath):
             continue
         stem = os.path.splitext(img["name"])[0].strip()
         # Quitar sufijos tipo "(1)", "(2)", "foto" al final del nombre para obtener el modelo exacto
@@ -232,7 +237,12 @@ def _expand_og_image_candidates(raw_content: str) -> list[str]:
     parts = []
     for chunk in (raw_content or "").split("|"):
         u = re.sub(r"^(?:%20|\s)+|(?:%20|\s)+$", "", chunk.strip())
-        if u.startswith("http") and not GENERIC_WEB_BANNER_RE.search(u) and not is_non_front_image(u):
+        if (
+            u.startswith("http")
+            and not GENERIC_WEB_BANNER_RE.search(u)
+            and not is_non_front_image(u)
+            and not is_price_or_promo_flyer_name(u)
+        ):
             parts.append(u)
     return parts
 
@@ -266,9 +276,18 @@ def scrape_krash_product_images(url: str) -> list:
 
 def download_and_optimize_drive_image(img_meta: dict) -> tuple[str, str | None]:
     file_id = img_meta["id"]
+    dname = img_meta.get("name", "")
+    dpath = img_meta.get("path", "")
+    if is_price_or_promo_flyer_name(dname) or is_price_or_promo_flyer_name(dpath):
+        return file_id, None
+
     out_path = PRODUCTS_IMG_DIR / f"{file_id}.webp"
     rel_path = f"assets/products/{file_id}.webp"
+    is_ficha = "CATALOGO FICHAS" in dpath.upper()
     if out_path.exists() and out_path.stat().st_size > 500:
+        if detect_price_in_image(out_path, force_ocr=False, is_sankey_ficha=is_ficha):
+            out_path.unlink(missing_ok=True)
+            return file_id, None
         return file_id, rel_path
 
     tmp_path = None
@@ -287,6 +306,9 @@ def download_and_optimize_drive_image(img_meta: dict) -> tuple[str, str | None]:
                 im = im.convert("RGB")
             im.thumbnail((640, 640), Image.Resampling.LANCZOS)
             im.save(out_path, format="WEBP", quality=82, method=4)
+        if detect_price_in_image(out_path, force_ocr=not is_ficha, is_sankey_ficha=is_ficha):
+            out_path.unlink(missing_ok=True)
+            return file_id, None
         return file_id, rel_path
     except Exception as exc:
         print(f"  [WARN] Error descargando {img_meta.get('name')} ({file_id}): {exc}", file=sys.stderr)
@@ -300,10 +322,15 @@ def download_and_optimize_drive_image(img_meta: dict) -> tuple[str, str | None]:
 
 
 def download_and_optimize_internet_image(codigo: str, image_url: str) -> tuple[str, str | None]:
+    if is_price_or_promo_flyer_name(image_url):
+        return codigo, None
     safe_code = re.sub(r"[^A-Za-z0-9_-]", "_", codigo)
     out_path = PRODUCTS_IMG_DIR / f"inet_{safe_code}.webp"
     rel_path = f"assets/products/inet_{safe_code}.webp"
     if out_path.exists() and out_path.stat().st_size > 800:
+        if detect_price_in_image(out_path, force_ocr=False):
+            out_path.unlink(missing_ok=True)
+            return codigo, None
         return codigo, rel_path
 
     try:
@@ -329,6 +356,9 @@ def download_and_optimize_internet_image(codigo: str, image_url: str) -> tuple[s
                 im = im.convert("RGB")
             im.thumbnail((1000, 1000), Image.Resampling.LANCZOS)
             im.save(out_path, format="WEBP", quality=92, method=5)
+        if detect_price_in_image(out_path, force_ocr=True):
+            out_path.unlink(missing_ok=True)
+            return codigo, None
         return codigo, rel_path
     except Exception:
         return codigo, None
@@ -654,11 +684,7 @@ def main():
     )
     if audit_issues:
         print(f"[GUARDIAN] Limpiando {len(audit_issues)} conflictos detectados antes de publicar...")
-        bad_codes = {it["code"] for it in audit_issues}
-        for p in products:
-            if p["c"] in bad_codes and p["c"] not in verified_overrides:
-                for k in ("img", "src", "gal", "url"):
-                    p.pop(k, None)
+        clean_catalog_issues(products, audit_issues, verified_overrides)
 
     # Ordenar por defecto: con stock y foto primero, luego por descripción
     products.sort(key=lambda x: (0 if x["s"] > 0 else 1, 0 if x.get("img") else 1, x["d"]))

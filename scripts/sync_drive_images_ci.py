@@ -38,7 +38,10 @@ from PIL import Image
 
 from audit_images import (
     audit_catalog,
+    clean_catalog_issues,
+    detect_price_in_image,
     is_placeholder_product,
+    is_price_or_promo_flyer_name,
     load_image_overrides,
     recompute_stats,
     validate_drive_match,
@@ -268,9 +271,18 @@ def index_all_drive_folders(client: DriveClient) -> tuple[list[dict], set[str]]:
 
 def download_and_optimize(client: DriveClient, img_meta: dict) -> tuple[str, str | None]:
     file_id = img_meta["id"]
+    dname = img_meta.get("name", "")
+    dpath = img_meta.get("path", "")
+    if is_price_or_promo_flyer_name(dname) or is_price_or_promo_flyer_name(dpath):
+        return file_id, None
+
     out_path = PRODUCTS_IMG_DIR / f"{file_id}.webp"
     rel_path = f"assets/products/{file_id}.webp"
+    is_ficha = "CATALOGO FICHAS" in dpath.upper()
     if out_path.exists() and out_path.stat().st_size > 500:
+        if detect_price_in_image(out_path, force_ocr=False, is_sankey_ficha=is_ficha):
+            out_path.unlink(missing_ok=True)
+            return file_id, None
         return file_id, rel_path
 
     try:
@@ -287,6 +299,11 @@ def download_and_optimize(client: DriveClient, img_meta: dict) -> tuple[str, str
             im.thumbnail((640, 640), Image.Resampling.LANCZOS)
             out_path.parent.mkdir(parents=True, exist_ok=True)
             im.save(out_path, format="WEBP", quality=82, method=4)
+        # Regla estricta: NUNCA conservar imágenes con precios o flyers promocionales
+        if detect_price_in_image(out_path, force_ocr=not is_ficha, is_sankey_ficha=is_ficha):
+            out_path.unlink(missing_ok=True)
+            print(f"  [SKIP-PRECIO] Descartada foto con precio/promoción: {dpath}/{dname} ({file_id})")
+            return file_id, None
         return file_id, rel_path
     except Exception as exc:
         print(f"  [WARN] Error descargando {img_meta.get('name')} ({file_id}): {exc}", file=sys.stderr)
@@ -417,11 +434,7 @@ def main() -> int:
     )
     if issues:
         print(f"[GUARDIAN] Limpiando {len(issues)} conflictos detectados antes de guardar...")
-        bad_codes = {it["code"] for it in issues}
-        for p in products:
-            if p["c"] in bad_codes and p["c"] not in verified_overrides:
-                for k in ("img", "src", "gal", "url"):
-                    p.pop(k, None)
+        clean_catalog_issues(products, issues, verified_overrides)
 
     products.sort(key=lambda x: (0 if x["s"] > 0 else 1, 0 if x.get("img") else 1, x["d"]))
     data["meta"]["stats"] = recompute_stats(products)

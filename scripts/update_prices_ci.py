@@ -23,6 +23,8 @@ from pathlib import Path
 
 from audit_images import (
     audit_catalog,
+    clean_catalog_issues,
+    is_price_or_promo_flyer_name,
     load_image_overrides,
     recompute_stats,
     validate_web_match,
@@ -151,7 +153,13 @@ def scrape_og_images(url: str) -> list[str]:
         for m in re.finditer(r'<meta[^>]+property=["\']og:image["\'][^>]+content=["\']([^"\']+)["\']', html, re.I):
             for chunk in m.group(1).split("|"):
                 u = re.sub(r"^(?:%20|\s)+|(?:%20|\s)+$", "", chunk.strip())
-                if u.startswith("http") and u not in seen and not GENERIC_WEB_BANNER_RE.search(u) and not is_non_front_image(u):
+                if (
+                    u.startswith("http")
+                    and u not in seen
+                    and not GENERIC_WEB_BANNER_RE.search(u)
+                    and not is_non_front_image(u)
+                    and not is_price_or_promo_flyer_name(u)
+                ):
                     seen.add(u)
                     imgs.append(u)
         imgs.sort(key=front_image_priority)
@@ -289,6 +297,8 @@ def main() -> int:
                     imgs = url_imgs[u][:5]
                     if cache_image_list:
                         imgs = cache_image_list(imgs)
+                    if not imgs:
+                        continue
                     entry = {"img": imgs[0], "src": "web", "url": u}
                     if len(imgs) > 1:
                         entry["gal"] = imgs[1:5]
@@ -348,11 +358,7 @@ def main() -> int:
     )
     if audit_issues:
         print(f"[GUARDIAN] Limpiando {len(audit_issues)} conflictos de imagen detectados antes de publicar...")
-        bad_codes = {it["code"] for it in audit_issues}
-        for p in products:
-            if p["c"] in bad_codes and p["c"] not in verified_overrides:
-                for k in ("img", "src", "gal", "url"):
-                    p.pop(k, None)
+        clean_catalog_issues(products, audit_issues, verified_overrides)
 
     products.sort(key=lambda x: (0 if x["s"] > 0 else 1, 0 if x.get("img") else 1, x["d"]))
     stats = recompute_stats(products)

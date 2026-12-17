@@ -178,6 +178,7 @@ def main() -> int:
         CACHE_DIR.mkdir(parents=True, exist_ok=True)
         web_cache_file.write_text(json.dumps(web_img_cache, indent=2), encoding="utf-8")
 
+    from audit_images import clean_catalog_issues
     from cache_web_images import cache_image_list
 
     updated = 0
@@ -188,6 +189,8 @@ def main() -> int:
             # Si la página en krash-depot.com no devolvió foto utilizable, conservar imagen actual
             continue
         imgs = cache_image_list(raw_imgs[:5])
+        if not imgs:
+            continue
         prev_src = p.get("src", "none") if p.get("img") else "none"
         new_gal = imgs[1:5]
         changed = (
@@ -225,11 +228,7 @@ def main() -> int:
     )
     if issues:
         print(f"[GUARDIAN] Limpiando {len(issues)} conflictos detectados tras sincronizar krash-depot.com...")
-        bad_codes = {it["code"] for it in issues}
-        for p in products:
-            if p["c"] in bad_codes and p["c"] not in verified_overrides:
-                for k in ("img", "src", "gal", "url"):
-                    p.pop(k, None)
+        clean_catalog_issues(products, issues, verified_overrides)
 
     products.sort(key=lambda x: (0 if x["s"] > 0 else 1, 0 if x.get("img") else 1, x["d"]))
     data["meta"]["stats"] = recompute_stats(products)

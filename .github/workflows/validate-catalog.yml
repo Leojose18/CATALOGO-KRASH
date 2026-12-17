@@ -35,5 +35,10 @@ jobs:
           python3 -m py_compile scripts/*.py
           node --check app.js
 
+      - name: Instalar motor OCR y Pillow para auditoría visual
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq tesseract-ocr
+          pip install --quiet pillow
+
       - name: Auditar integridad de imágenes y categorías (modo estricto)
         run: python3 scripts/audit_images.py --strict --check-cat

@@ -32,6 +32,8 @@ from pathlib import Path
 
 from PIL import Image, ImageChops, ImageOps
 
+from audit_images import detect_price_in_image, is_price_or_promo_flyer_name
+
 SCRIPT_DIR = Path(__file__).resolve().parent
 REPO_ROOT = SCRIPT_DIR.parent
 DATA_DIR = REPO_ROOT / "data"
@@ -319,6 +321,10 @@ def download_and_optimize(img_url: str, dest: Path, timeout: int = 12) -> bool:
     im.thumbnail((800, 800), Image.Resampling.LANCZOS)
     PRODUCTS_IMG_DIR.mkdir(parents=True, exist_ok=True)
     im.save(dest, "WEBP", quality=88, method=5)
+    # Regla estricta: NUNCA guardar fotos con precios o flyers promocionales
+    if detect_price_in_image(dest, force_ocr=True):
+        dest.unlink(missing_ok=True)
+        return False
     return True
 
 
@@ -385,7 +391,7 @@ def main() -> int:
             low_all = f"{img_url} {page_url} {title}".lower()
             if any(dom in low_all for dom in BLOCKED_DOMAINS):
                 continue
-            if any(bad in img_url.lower() for bad in BAD_URL_WORDS):
+            if any(bad in img_url.lower() for bad in BAD_URL_WORDS) or is_price_or_promo_flyer_name(img_url):
                 continue
             haystack = norm_alnum(f"{title} {page_url} {img_url}")
             # Verificación estricta: debe contener el modelo EXACTO y la marca

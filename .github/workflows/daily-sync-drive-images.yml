@@ -26,8 +26,10 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Instalar dependencias de imagen y Google Auth
-        run: pip install --quiet pillow google-auth requests
+      - name: Instalar dependencias de imagen, OCR y Google Auth
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq tesseract-ocr
+          pip install --quiet pillow google-auth requests
 
       - name: 1) Sincronizar imágenes desde krash-depot.com (Prioridad 1) y cachear WebP locales
         run: |
@@ -57,6 +59,7 @@ jobs:
             git config user.name "Krash Catalog Bot"
             git config user.email "bot@krash-depot.com"
             git add data/catalog.json data/internet_images.json assets/products/
+            if [ -f data/ocr_verified_clean.json ]; then git add data/ocr_verified_clean.json; fi
             if [ -f data/internet_miss_cache.json ]; then git add data/internet_miss_cache.json; fi
             git commit -m "chore(images): sincronización diaria (krash-depot -> Drive -> Internet)"
             git pull --rebase -X theirs origin main || (git rebase --abort && git pull --no-edit -X ours origin main)

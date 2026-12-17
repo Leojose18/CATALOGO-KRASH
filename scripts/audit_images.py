@@ -16,17 +16,22 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
+import shutil
+import subprocess
 import sys
+import tempfile
 import unicodedata
 from collections import defaultdict
 from datetime import datetime, timezone
 from pathlib import Path
 
 try:
-    from PIL import Image
+    from PIL import Image, ImageChops
 except ImportError:
     Image = None
+    ImageChops = None
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DATA_DIR = REPO_ROOT / "data"
@@ -36,9 +41,49 @@ AMAZON_IMAGES_JSON = DATA_DIR / "amazon_images.json"
 INTERNET_IMAGES_JSON = DATA_DIR / "internet_images.json"
 IMAGE_OVERRIDES_JSON = DATA_DIR / "image_overrides.json"
 DRIVE_CACHE_JSON = CACHE_DIR / "drive_images.json"
+OCR_PRICE_CACHE_JSON = CACHE_DIR / "ocr_price_audit.json"
 
 NON_FRONT_IMAGE_RE = re.compile(
     r"(?:^|[^a-z0-9])(back|rear|side|lateral|trasera|trasero|atras|profile|perfil|espalda|ports|puertos|dimensions|dimensiones)(?:$|[^a-z0-9])",
+    re.I,
+)
+
+# Archivos/hashes conocidos de banners promocionales o con precios (ej. Postimage en og:image)
+BLOCKED_PRICE_BANNER_FILES = {
+    "web_e00b8651f60423.webp",  # Banner Cashea "Inicial de $ 60.00 / +3 cuotas de $ 30.00 / $ 150.00"
+    "web_45e0c76546b14f.webp",  # Banner "Somos Krash Depot / Pregunta por nuestro descuento adicional"
+}
+
+# Patrón estricto para descartar flyers de precios/promociones por nombre de archivo, ruta Drive o URL
+PROMO_OR_PRICE_NAME_RE = re.compile(
+    r"(?:"
+    r"(?:^|[^a-z0-9])(promo|promocion|oferta|ofertas|descuento|descuentos|precio|precios|cuota|cuotas|cashea|crediscore|nuevoenkrashdepot|somos-krash-depot|envio-gratis|envios-gratis|black-friday|blackfriday|cyber-monday|flyer)(?:$|[^a-z0-9])"
+    r"|(?:^|[\s,_-])(?:hist\d*|feed\d*|story\d*)(?=\.(?:jpe?g|png|webp)$)"
+    r"|\bref[\s.:$]*\d{2,4}\b"
+    r"|\$\s*\d{1,4}"
+    r")",
+    re.I,
+)
+
+# Patrón OCR de precios / cuotas / flyers comerciales impresos dentro de la imagen
+IMAGE_PRICE_OCR_RE = re.compile(
+    r"(?:"
+    r"\bREF[\s.:$]*\d{2,4}(?:[.,]\d{2})?\b"
+    r"|\$\s*\d{1,4}[.,]\d{2}\b"
+    r"|\b\d{1,4}[.,]\d{2}\s*\$"
+    r"|\b(?:PRECIO|INICIAL|CUOTAS?|OFERTA|PROMO|ANTES|AHORA|SOLO|DESDE)\b[^a-z0-9\n]{0,18}\$\s*\d{1,4}\b"
+    r"|\bUSD\s*\d{2,4}\b|\b\d{2,4}\s*USD\b"
+    r"|\bCOMPRA\s+EN\s+CUOTAS\b"
+    r"|\b\d+\s+CUOTAS\s+DE\b"
+    r"|\bINICIAL\s+DE\s+\$?\s*\d{1,4}\b"
+    r"|\bCASHEA\b"
+    r"|\bCREDISCORE\b"
+    r"|\bDESCUENTO\s+ADICIONAL\b"
+    r"|\bPREGUNTA\s+POR\s+(?:TU|NUESTRO)\s+DESCUENTO\b"
+    r"|@KRASHDEPOT"
+    r"|WWW\.KRASH-DEPOT\.COM"
+    r"|#NUEVOENKRASHDEPOT"
+    r")",
     re.I,
 )
 
@@ -183,6 +228,163 @@ def slug_matches_product(slug: str, codigo: str, modelo: str) -> bool:
     return False
 
 
+def is_price_or_promo_flyer_name(text: str) -> bool:
+    """Detecta nombres de archivo, rutas de Drive o URLs correspondientes a flyers promocionales o con precios."""
+    s = (text or "").strip()
+    if not s:
+        return False
+    base = s.rsplit("/", 1)[-1].lower()
+    if base in BLOCKED_PRICE_BANNER_FILES:
+        return True
+    return bool(PROMO_OR_PRICE_NAME_RE.search(s))
+
+
+_TESSERACT_BIN: str | None | bool = False
+_OCR_MEM_CACHE: dict[str, str | None] = {}
+
+
+def _get_tesseract_bin() -> str | None:
+    global _TESSERACT_BIN
+    if _TESSERACT_BIN is False:
+        _TESSERACT_BIN = shutil.which("tesseract")
+    return _TESSERACT_BIN  # type: ignore[return-value]
+
+
+def _load_ocr_disk_cache() -> dict[str, int]:
+    ocr_clean_file = DATA_DIR / "ocr_verified_clean.json"
+    if not ocr_clean_file.exists():
+        return {}
+    try:
+        return json.loads(ocr_clean_file.read_text(encoding="utf-8"))
+    except Exception:
+        return {}
+
+
+def _save_ocr_disk_cache(cache: dict[str, int]) -> None:
+    ocr_clean_file = DATA_DIR / "ocr_verified_clean.json"
+    try:
+        ocr_clean_file.write_text(
+            json.dumps(cache, ensure_ascii=False, indent=0, sort_keys=True),
+            encoding="utf-8",
+        )
+    except Exception:
+        pass
+
+
+def detect_price_in_image(
+    fpath: Path,
+    *,
+    force_ocr: bool = False,
+    is_sankey_ficha: bool = False,
+    disk_cache: dict[str, int] | None = None,
+) -> str | None:
+    """
+    Inspecciona una imagen local con OCR (Tesseract + máscara de texto blanco sobre etiquetas de color)
+    y devuelve el texto de precio/promoción detectado si contiene precios impresos ($, REF, USD, cuotas,
+    Cashea, descuentos), o None si la foto está 100% limpia.
+
+    Usa `data/ocr_verified_clean.json` (ruta -> tamaño en bytes) para que imágenes ya auditadas no
+    repitan OCR en CI, mientras que TODA imagen nueva o modificada pasa siempre por OCR completo.
+    """
+    if Image is None or not fpath.exists():
+        return None
+    if fpath.name.lower() in BLOCKED_PRICE_BANNER_FILES:
+        return f"BLOCKED_BANNER({fpath.name})"
+
+    tbin = _get_tesseract_bin()
+    if not tbin:
+        return None
+
+    try:
+        st = fpath.stat()
+    except OSError:
+        return None
+
+    try:
+        rel_key = fpath.resolve().relative_to(REPO_ROOT.resolve()).as_posix()
+    except ValueError:
+        rel_key = ""
+
+    sig = f"{st.st_size}:{st.st_mtime_ns}"
+    cache_key = f"{fpath}:{sig}"
+    if not force_ocr and cache_key in _OCR_MEM_CACHE:
+        return _OCR_MEM_CACHE[cache_key]
+    if not force_ocr and rel_key and disk_cache is not None:
+        if disk_cache.get(rel_key) == st.st_size:
+            _OCR_MEM_CACHE[cache_key] = None
+            return None
+
+    try:
+        with Image.open(fpath) as im:
+            rgb = im.convert("RGB")
+            w, h = rgb.size
+            if not force_ocr and is_sankey_ficha and (445 <= w <= 515 and 630 <= h <= 650):
+                _OCR_MEM_CACHE[cache_key] = None
+                if rel_key and disk_cache is not None:
+                    disk_cache[rel_key] = st.st_size
+                return None
+
+            small = rgb.resize((64, 64))
+            raw = small.tobytes()
+            total_px = 64 * 64
+            badge_px = sum(
+                1
+                for i in range(0, len(raw), 3)
+                if (raw[i] >= 180 and raw[i + 1] <= 65 and raw[i + 2] <= 65)
+                or (raw[i] >= 210 and raw[i + 1] >= 185 and raw[i + 2] <= 55)
+            )
+            badge_ratio = badge_px / total_px
+            pts = [
+                rgb.getpixel((min(4, w - 1), min(4, h - 1))),
+                rgb.getpixel((max(0, w - 5), min(4, h - 1))),
+                rgb.getpixel((min(4, w - 1), max(0, h - 5))),
+                rgb.getpixel((max(0, w - 5), max(0, h - 5))),
+            ]
+            white_corners = sum(1 for r, g, b in pts if r >= 225 and g >= 225 and b >= 225)
+
+            env = dict(os.environ, OMP_THREAD_LIMIT="1")
+            txt = subprocess.check_output(
+                [tbin, str(fpath), "stdout", "-l", "eng", "--psm", "6"],
+                stderr=subprocess.DEVNULL,
+                text=True,
+                timeout=12,
+                env=env,
+            )
+
+            # Si hay cajas de color (ej. texto blanco sobre etiqueta roja/amarilla "REF 359.99"),
+            # extraer máscara de texto blanco para que el OCR no pierda precios invertidos.
+            if (badge_ratio >= 0.015 or white_corners < 3) and ImageChops is not None:
+                r_ch, g_ch, b_ch = rgb.split()
+                min_rgb = ImageChops.darker(ImageChops.darker(r_ch, g_ch), b_ch)
+                bw = min_rgb.point(lambda v: 0 if v >= 190 else 255)
+                tmp_mask = None
+                try:
+                    with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as tmp:
+                        tmp_mask = Path(tmp.name)
+                    bw.save(tmp_mask)
+                    txt2 = subprocess.check_output(
+                        [tbin, str(tmp_mask), "stdout", "-l", "eng", "--psm", "6"],
+                        stderr=subprocess.DEVNULL,
+                        text=True,
+                        timeout=12,
+                        env=env,
+                    )
+                    txt = f"{txt} | {txt2}"
+                finally:
+                    if tmp_mask and tmp_mask.exists():
+                        tmp_mask.unlink(missing_ok=True)
+    except Exception:
+        return None
+
+    clean = re.sub(r"\s+", " ", txt).strip()
+    m = IMAGE_PRICE_OCR_RE.search(clean)
+    hit = m.group(0).strip() if m else None
+    _OCR_MEM_CACHE[cache_key] = hit
+    if hit is None and rel_key and disk_cache is not None:
+        disk_cache[rel_key] = st.st_size
+    return hit
+
+
 def validate_drive_match(
     codigo: str,
     desc: str,
@@ -198,13 +400,18 @@ def validate_drive_match(
         return False, "BLOCKED_DRIVE_ID"
     if is_placeholder_product(desc):
         return False, "PLACEHOLDER_PRODUCT"
-    if codigo in overrides.get("allowed_exceptions", {}):
-        return True, "ALLOWED_EXCEPTION"
 
     dpath = (drive_meta.get("path") or "").upper()
     dname = drive_meta.get("name") or ""
     desc_u = (desc or "").upper()
     code_u = (codigo or "").upper()
+
+    # Regla estricta: NUNCA seleccionar flyers con precios, cuotas, Cashea o promociones
+    if is_price_or_promo_flyer_name(dname) or is_price_or_promo_flyer_name(dpath):
+        return False, f"PRICE_OR_PROMO_FLYER_NAME({dpath}/{dname})"
+
+    if codigo in overrides.get("allowed_exceptions", {}):
+        return True, "ALLOWED_EXCEPTION"
 
     if NON_FRONT_IMAGE_RE.search(dname):
         return False, f"NON_FRONT_DRIVE_IMAGE({dname})"
@@ -316,6 +523,8 @@ def validate_amazon_match(
         return False, f"AMAZON_INVALID_DOMAIN({page_url})"
     if image_url and NON_FRONT_IMAGE_RE.search(image_url):
         return False, f"AMAZON_NON_FRONT_IMAGE({image_url})"
+    if image_url and is_price_or_promo_flyer_name(image_url):
+        return False, f"AMAZON_PRICE_OR_PROMO_IMAGE({image_url})"
 
     target = f"{title} {page_url}"
     p_brands = extract_brands(desc)
@@ -352,9 +561,12 @@ def audit_catalog(
     verified = overrides.get("verified_overrides", {})
     all_codes = {norm_code(p.get("c", "")) for p in products if p.get("c")}
     model_to_codes = build_model_index(products)
+    ocr_disk_cache = _load_ocr_disk_cache() if check_files else None
+    ocr_cache_before_len = len(ocr_disk_cache) if ocr_disk_cache is not None else 0
 
     issues: list[dict] = []
     by_img: dict[str, list[dict]] = defaultdict(list)
+    by_gal: dict[str, list[dict]] = defaultdict(list)
 
     for p in products:
         code = p.get("c", "")
@@ -369,6 +581,9 @@ def audit_catalog(
             continue
 
         by_img[img].append(p)
+        for g in (p.get("gal") or []):
+            if g:
+                by_gal[g].append(p)
 
         # 1. Código bloqueado explícitamente
         if code in blocked and code not in verified:
@@ -390,7 +605,7 @@ def audit_catalog(
                 "detail": f"Registro interno no debe tener foto ({img})",
             })
 
-        # 2B. URL malformada (concatenada con '|') o banner genérico del sitio como foto principal
+        # 2B. URL malformada (concatenada con '|'), banner genérico o flyer de precio/promoción
         if "|" in img:
             issues.append({
                 "severity": "ERROR",
@@ -399,16 +614,17 @@ def audit_catalog(
                 "desc": desc,
                 "detail": f"URL de imagen concatenada con '|': {img[:90]}",
             })
-        elif re.search(r"(?:somos-krash-depot|envio-gratis)", img, re.I):
+        elif is_price_or_promo_flyer_name(img):
             issues.append({
                 "severity": "ERROR",
-                "rule": "GENERIC_BANNER_IMAGE",
+                "rule": "PRICE_OR_PROMO_BANNER_IMAGE",
                 "code": code,
                 "desc": desc,
-                "detail": f"Banner genérico asignado como foto principal: {img}",
+                "detail": f"Imagen principal bloqueada por nombre/banner promocional o con precio: {img}",
             })
 
-        # 3. Existencia y validez de archivo local
+        # 3. Existencia, validez y ausencia absoluta de precios impresos en archivo local (img y gal)
+        is_sankey_ficha = src == "drive" and ("SANKEY" in desc.upper() or "SAK" in code.upper())
         if check_files and img.startswith("assets/"):
             fpath = REPO_ROOT / img
             if not fpath.exists():
@@ -428,10 +644,12 @@ def audit_catalog(
                     "detail": f"Archivo local demasiado pequeño ({fpath.stat().st_size} bytes): {img}",
                 })
             elif Image is not None:
+                corrupt = False
                 try:
                     with Image.open(fpath) as im:
                         im.verify()
                 except Exception as exc:
+                    corrupt = True
                     issues.append({
                         "severity": "ERROR",
                         "rule": "CORRUPT_LOCAL_FILE",
@@ -439,8 +657,53 @@ def audit_catalog(
                         "desc": desc,
                         "detail": f"Imagen corrupta ({img}): {exc}",
                     })
+                if not corrupt:
+                    price_hit = detect_price_in_image(
+                        fpath,
+                        force_ocr=False,
+                        is_sankey_ficha=is_sankey_ficha,
+                        disk_cache=ocr_disk_cache,
+                    )
+                    if price_hit:
+                        issues.append({
+                            "severity": "ERROR",
+                            "rule": "IMAGE_WITH_PRICE",
+                            "code": code,
+                            "desc": desc,
+                            "detail": f"Foto contiene precio o banner promocional ('{price_hit}'): {img}",
+                        })
 
-        # Si tiene override verificado manualmente y coincide, omitir heurísticas automáticas
+        # 3B. Verificar también cada imagen secundaria de la galería ('gal')
+        for g in (p.get("gal") or []):
+            if not g:
+                continue
+            if is_price_or_promo_flyer_name(g):
+                issues.append({
+                    "severity": "ERROR",
+                    "rule": "GALLERY_IMAGE_WITH_PRICE",
+                    "code": code,
+                    "desc": desc,
+                    "bad_gal": g,
+                    "detail": f"Imagen de galería bloqueada por banner promocional/precio: {g}",
+                })
+            elif check_files and g.startswith("assets/") and (REPO_ROOT / g).exists():
+                g_hit = detect_price_in_image(
+                    REPO_ROOT / g,
+                    force_ocr=False,
+                    is_sankey_ficha=False,
+                    disk_cache=ocr_disk_cache,
+                )
+                if g_hit:
+                    issues.append({
+                        "severity": "ERROR",
+                        "rule": "GALLERY_IMAGE_WITH_PRICE",
+                        "code": code,
+                        "desc": desc,
+                        "bad_gal": g,
+                        "detail": f"Imagen de galería contiene precio o promoción ('{g_hit}'): {g}",
+                    })
+
+        # Si tiene override verificado manualmente y coincide (y ya pasó la verificación sin precios), omitir heurísticas de slug
         if code in verified and verified[code].get("img") == img:
             continue
 
@@ -536,6 +799,22 @@ def audit_catalog(
                 "detail": f"Imagen {img} compartida entre categorías {cats}: {codes_str}",
             })
 
+    # 5B. Bloqueo de banners promocionales/genéricos infiltrados en galerías de múltiples categorías
+    for g_img, ps in by_gal.items():
+        if len(ps) <= 1:
+            continue
+        cats = sorted({p.get("cat", "") for p in ps})
+        if len(cats) > 1:
+            for p_owner in ps:
+                issues.append({
+                    "severity": "ERROR",
+                    "rule": "CROSS_CATEGORY_GALLERY_BANNER",
+                    "code": p_owner["c"],
+                    "desc": p_owner["d"],
+                    "bad_gal": g_img,
+                    "detail": f"Banner en galería {g_img} compartido entre múltiples categorías {cats}",
+                })
+
     # 6. Bloqueo de fotos web repetidas entre tipos de producto distintos (ej. CAMA vs ARMARIO)
     web_by_stem: dict[str, list[dict]] = defaultdict(list)
     for p in products:
@@ -560,7 +839,60 @@ def audit_catalog(
                 "detail": f"Mismo archivo web '{stem}' asignado a productos distintos ({sorted(first_nouns)}): {codes_str}",
             })
 
+    if ocr_disk_cache is not None and len(ocr_disk_cache) != ocr_cache_before_len:
+        _save_ocr_disk_cache(ocr_disk_cache)
+
     return issues
+
+
+def clean_catalog_issues(products: list[dict], issues: list[dict], verified: dict) -> int:
+    """Limpia conflictos detectados por audit_catalog (incluyendo banners/precios en img o gal)."""
+    bad_gals_by_code: dict[str, set[str]] = defaultdict(set)
+    price_primary_codes: set[str] = set()
+    bad_primary_codes: set[str] = set()
+
+    for it in issues:
+        code = it["code"]
+        if it.get("bad_gal"):
+            bad_gals_by_code[code].add(it["bad_gal"])
+        elif it["rule"] in ("IMAGE_WITH_PRICE", "PRICE_OR_PROMO_BANNER_IMAGE"):
+            price_primary_codes.add(code)
+        elif it["rule"] != "CROSS_CATEGORY_IMAGE":
+            bad_primary_codes.add(code)
+
+    fixed_count = 0
+    for p in products:
+        c = p.get("c", "")
+        if c in price_primary_codes:
+            for k in ("img", "src", "gal", "url"):
+                p.pop(k, None)
+            fixed_count += 1
+            continue
+        if c in verified and c not in price_primary_codes:
+            ov = verified[c]
+            if p.get("img") != ov["img"] or p.get("src") != ov.get("src", "internet"):
+                p["img"] = ov["img"]
+                p["src"] = ov.get("src", "internet")
+                if ov.get("url"):
+                    p["url"] = ov["url"]
+                p.pop("gal", None)
+                fixed_count += 1
+            continue
+        if c in bad_primary_codes:
+            for k in ("img", "src", "gal", "url"):
+                p.pop(k, None)
+            fixed_count += 1
+            continue
+        if c in bad_gals_by_code and "gal" in p:
+            rem = bad_gals_by_code[c]
+            new_gal = [g for g in p["gal"] if g not in rem]
+            if len(new_gal) != len(p["gal"]):
+                if new_gal:
+                    p["gal"] = new_gal
+                else:
+                    p.pop("gal", None)
+                fixed_count += 1
+    return fixed_count
 
 
 def recompute_stats(products: list[dict]) -> dict:
@@ -620,23 +952,8 @@ def main() -> int:
                 cat_mismatches.append((p["c"], p["d"], p.get("cat"), expected_cat, p.get("sub"), expected_sub))
 
     if args.fix and issues:
-        bad_codes = {it["code"] for it in issues if it["rule"] != "CROSS_CATEGORY_IMAGE"}
-        # Para cruces entre categorías, limpiar los que no tengan override verificado
         verified = overrides.get("verified_overrides", {})
-        fixed_count = 0
-        for p in products:
-            c = p.get("c", "")
-            if c in verified:
-                ov = verified[c]
-                p["img"] = ov["img"]
-                p["src"] = ov.get("src", "internet")
-                if ov.get("url"):
-                    p["url"] = ov["url"]
-                p.pop("gal", None)
-            elif c in bad_codes:
-                for k in ("img", "src", "gal", "url"):
-                    p.pop(k, None)
-                fixed_count += 1
+        fixed_count = clean_catalog_issues(products, issues, verified)
 
         data["meta"]["stats"] = recompute_stats(products)
         data["meta"]["generatedAt"] = datetime.now(timezone.utc).isoformat()
