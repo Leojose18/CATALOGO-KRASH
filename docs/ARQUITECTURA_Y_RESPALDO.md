@@ -31,7 +31,7 @@ flowchart TD
 
     UP --> AUD["Guardián: scripts/audit_images.py --strict --check-cat"]
     IN --> AUD
-    PROMO["data/promociones.json (51 promos activas)"] --> UP
+    PROMO["data/promociones.json (50 promos activas)"] --> UP
     AUD -->|"0 errores (obligatorio)"| JSON["data/catalog.json + assets/products/*.webp"]
     JSON --> PAGES["GitHub Pages: catalogo.krash-depot.com (index.html + app.js + styles.css)"]
 ```
@@ -50,7 +50,7 @@ flowchart TD
 | — Prioridad 2: Google Drive (`src: "drive"`) | **722** |
 | — Prioridad 3: `amazon.com` (`src: "amazon"`) | **0** *(listo para activar API)* |
 | — Prioridad 4: Internet verificadas (`src: "internet"`) | **588** |
-| Promociones activas (`data/promociones.json`) | **51** |
+| Promociones activas (`data/promociones.json`) | **50** |
 | Archivos de imagen locales en `assets/products/` | **1,632** (`.webp`) |
 | Errores detectados por `audit_images.py --strict --check-cat` | **0** |
 | Tamaño del respaldo ZIP completo (sin `.git` ni `.cache`) | **~43 MB** |
@@ -75,7 +75,7 @@ flowchart TD
 | `data/image_overrides.json` | Registro oficial de control de integridad: `verified_overrides` (`TELTELOPP235` Samsung 25W, `TELTELOPP316` Redmi 17 Negro, `LENMUEBAZ006` Cama 140x190 Marrón `P1078HLR50F`), `blocked_codes`, `blocked_drive_ids` y `allowed_exceptions`. |
 | `data/amazon_images.json` | Caché verificada de imágenes obtenidas desde `https://www.amazon.com/` (`asin`, `model`, `image_url`, `page_url`, `title`). |
 | `data/internet_images.json` | Caché verificada de imágenes HD descargadas de Internet (Prioridad 4 — última opción). |
-| `data/promociones.json` | Campaña promocional activa (`MEJOR PRECIO DICIEMBRE 2026`, 51 modelos con precio especial). |
+| `data/promociones.json` | Campaña promocional activa (`MEJOR PRECIO DICIEMBRE 2026`, 50 modelos con precio especial, vigencia 16/12/2026 - 31/12/2026). |
 
 ### 3.3 Scripts de Automatización y Auditoría (`scripts/`)
 | Script | Responsabilidad |
