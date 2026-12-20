@@ -32,7 +32,13 @@ from pathlib import Path
 
 from PIL import Image, ImageChops, ImageOps
 
-from audit_images import detect_price_in_image, is_price_or_promo_flyer_name
+from audit_images import (
+    detect_color_conflict,
+    detect_price_in_image,
+    extract_brands,
+    is_placeholder_product,
+    is_price_or_promo_flyer_name,
+)
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 REPO_ROOT = SCRIPT_DIR.parent
@@ -344,7 +350,7 @@ def main() -> int:
     miss_cache = json.loads(MISS_CACHE_JSON.read_text(encoding="utf-8")) if MISS_CACHE_JSON.exists() else {}
     overrides = json.loads(OVERRIDES_JSON.read_text(encoding="utf-8")) if OVERRIDES_JSON.exists() else {}
     blocked_codes = set(overrides.get("blocked_codes", []))
-    manual_overrides = overrides.get("overrides", {})
+    manual_overrides = overrides.get("verified_overrides", {}) or overrides.get("overrides", {})
 
     now_ts = time.time()
     cooldown_sec = max(0.0, args.cooldown_hours * 3600.0)
@@ -352,14 +358,15 @@ def main() -> int:
     candidates = []
     for p in catalog.get("products", []):
         code = p.get("c", "")
+        desc = p.get("d", "")
         if p.get("s", 0) <= 0 or p.get("img"):
             continue
-        if code in blocked_codes or code in manual_overrides:
+        if code in blocked_codes or code in manual_overrides or is_placeholder_product(desc):
             continue
         model = (p.get("m") or "").strip()
         if not is_specific_model(model):
             continue
-        brand = detect_brand(p.get("d", ""), model)
+        brand = detect_brand(desc, model)
         if not brand:
             continue
         last_miss = float(miss_cache.get(code, 0) or 0)
@@ -375,6 +382,8 @@ def main() -> int:
     for p, model, brand in candidates[: args.limit]:
         checked += 1
         code = p["c"]
+        desc = p.get("d", "")
+        p_brands = extract_brands(desc)
         nmod = norm_alnum(_clean_query_model(model, brand))
         nbrand = norm_alnum(brand)
         try:
@@ -396,6 +405,12 @@ def main() -> int:
             haystack = norm_alnum(f"{title} {page_url} {img_url}")
             # Verificación estricta: debe contener el modelo EXACTO y la marca
             if nmod not in haystack or nbrand not in haystack:
+                continue
+            # Verificación de marca y color compatible con audit_images.py
+            t_brands = extract_brands(f"{title} {page_url}")
+            if p_brands and t_brands and not (p_brands & t_brands):
+                continue
+            if detect_color_conflict(desc, title):
                 continue
 
             if args.dry_run:
