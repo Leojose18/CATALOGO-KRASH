@@ -127,6 +127,7 @@ OFFICIAL_BRAND_STORES: dict[str, list[tuple[str, str]]] = {
     "WAHL": [("shopify", "https://wahlusa.com")],
     "1HORA": [("wp", "https://tienda1hora.com.mx")],
     "MICCELL": [("wp", "https://miccellusa.com")],
+    "ROYAL": [("wc_store", "https://nourzl.com/wp")],
 }
 
 # Prioridad 3B: otras páginas verificadas (solo si no se encontró en la página oficial de la marca)
@@ -141,6 +142,10 @@ SHOPIFY_STORES = (
 
 VTEX_STORES = (
     "https://www.damascovzla.com",
+)
+
+WC_STORES = (
+    "https://nourzl.com/wp",
 )
 
 
@@ -207,6 +212,28 @@ def _query_wp(base: str, q: str, tier: str, timeout: int) -> list[dict]:
     return out
 
 
+def _query_wc_store(base: str, q: str, tier: str, timeout: int) -> list[dict]:
+    out: list[dict] = []
+    url = f"{base}/wp-json/wc/store/v1/products?search={q}&per_page=4"
+    try:
+        req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept": "application/json"})
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            data = json.loads(resp.read().decode("utf-8", errors="ignore"))
+        if isinstance(data, list):
+            for item in data[:4]:
+                name = html.unescape(item.get("name") or "").strip()
+                sku = (item.get("sku") or "").strip()
+                title = f"{name} {sku}".strip() if sku and sku.lower() not in name.lower() else name
+                link = item.get("permalink") or ""
+                imgs = item.get("images") or []
+                img_url = (imgs[0].get("src") or "") if imgs else ""
+                if img_url.startswith("http"):
+                    out.append({"image_url": img_url, "page_url": link, "title": title, "tier": tier})
+    except Exception:
+        pass
+    return out
+
+
 def _query_samsung(q: str, tier: str, timeout: int) -> list[dict]:
     out: list[dict] = []
     url = (
@@ -244,11 +271,12 @@ def search_retail_images(model: str, brand: str = "", timeout: int = 10) -> list
     """
     Prioridad 3:
       3A) Busca PRIMERO en las páginas oficiales de la marca (`brand`).
-      3B) Luego en otras páginas de retail verificadas (VTEX/Shopify).
+      3B) Luego en otras páginas de retail verificadas (VTEX/Shopify/WooCommerce).
     """
     q_model = _clean_query_model(model, brand)
     q = urllib.parse.quote_plus(q_model)
     results: list[dict] = []
+    queried_wc: set[str] = set()
 
     # 3A) Páginas oficiales de la marca
     for kind, base in OFFICIAL_BRAND_STORES.get((brand or "").upper(), []):
@@ -258,6 +286,9 @@ def search_retail_images(model: str, brand: str = "", timeout: int = 10) -> list
             results.extend(_query_shopify(base, q, "official", timeout))
         elif kind == "wp":
             results.extend(_query_wp(base, q, "official", timeout))
+        elif kind == "wc_store":
+            queried_wc.add(base)
+            results.extend(_query_wc_store(base, q, "official", timeout))
         elif kind == "samsung":
             results.extend(_query_samsung(q, "official", timeout))
 
@@ -266,6 +297,9 @@ def search_retail_images(model: str, brand: str = "", timeout: int = 10) -> list
         results.extend(_query_vtex(base, q, "retail", timeout))
     for base in SHOPIFY_STORES:
         results.extend(_query_shopify(base, q, "retail", timeout))
+    for base in WC_STORES:
+        if base not in queried_wc:
+            results.extend(_query_wc_store(base, q, "retail", timeout))
 
     return results
 
